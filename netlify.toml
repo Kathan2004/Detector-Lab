@@ -1,0 +1,12 @@
+# Netlify builds every push to main and a deploy preview for every pull request.
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+  # Tests run in GitHub Actions; Netlify does not need browser binaries.
+  PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = "1"
+
+# Security headers are generated at build time into dist/_headers,
+# because the CSP pins the page's inline scripts by SHA-256.

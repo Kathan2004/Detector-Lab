@@ -1,0 +1,81 @@
+name: Release
+
+# A release is cut when the version in package.json has no GitHub release yet,
+# or when a vX.Y.Z tag is pushed. It runs on every push to main and exits in
+# seconds when the current version is already released on main. To release: bump the version, add a CHANGELOG
+# section, merge to main.
+on:
+  push:
+    branches: [main]
+    tags: ['v*.*.*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          fetch-tags: true
+      - name: Work out the version and skip if it is already released
+        id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then tag="${GITHUB_REF_NAME}"; else tag="v$(node -p "require('./package.json').version")"; fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            # If history on main was rewritten (squash, amend), the tag can point at a commit
+            # that is no longer on main. Re-point the release at the current commit.
+            tagsha=$(git rev-list -n 1 "refs/tags/$tag")
+            if git merge-base --is-ancestor "$tagsha" "$GITHUB_SHA"; then status=on-main; else status=diverged; fi
+            if [ "${GITHUB_REF_TYPE}" = "branch" ] && [ "$status" = "diverged" ]; then
+              echo "Release $tag points at $tagsha, which is no longer on main. Recreating it on $GITHUB_SHA."
+              gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes
+              echo "skip=false" >> "$GITHUB_OUTPUT"
+            else
+              echo "Release $tag already exists on main, nothing to do."; echo "skip=true" >> "$GITHUB_OUTPUT"
+            fi
+          else echo "skip=false" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.v.outputs.skip == 'false'
+        with:
+          node-version: 22
+          cache: npm
+      - name: Build and test
+        if: steps.v.outputs.skip == 'false'
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm test
+      - name: Package the site
+        if: steps.v.outputs.skip == 'false'
+        env:
+          TAG: ${{ steps.v.outputs.tag }}
+        run: |
+          (cd dist && zip -r "../detector-lab-${TAG}.zip" .)
+          sha256sum "detector-lab-${TAG}.zip" > "detector-lab-${TAG}.zip.sha256"
+          v="${TAG#v}"
+          awk -v v="$v" '$0 ~ "^## \\[" v "\\]"{f=1;next} /^## \[/{f=0} f' CHANGELOG.md > notes.md
+          test -s notes.md || echo "See CHANGELOG.md" > notes.md
+          printf '\n**Live:** https://detector-lab.netlify.app\n\nVerify the download: `sha256sum -c detector-lab-%s.zip.sha256`\n' "$TAG" >> notes.md
+      - name: Create the tag and GitHub release
+        if: steps.v.outputs.skip == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.v.outputs.tag }}
+        run: |
+          gh release create "$TAG" "detector-lab-${TAG}.zip" "detector-lab-${TAG}.zip.sha256" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Detector Lab ${TAG}" --notes-file notes.md --latest

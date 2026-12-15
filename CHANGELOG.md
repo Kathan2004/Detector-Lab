@@ -1,0 +1,28 @@
+# Changelog
+
+All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
+
+## [1.0.0] - 2026-12-16
+
+First public release.
+
+### Added
+- Workbench: pattern library, checksum validators (Luhn, Verhoeff, GSTIN, IBAN, PAN, SSN), persistent test cases, six-engine portability matrix, backtracking stress test, edge-case generator, A/B compare, railroad diagram, redaction and code export for six languages.
+- Learn: ten guided lessons and a step-through regex debugger with an effort heatmap.
+- Policy simulator: 11 detectors with thresholds, keyword proximity, unique counting and allowed domains; custom detector; redacted copy; policy JSON.
+- Open or drop a text file (up to 2 MB) into the policy simulator.
+- Copy matches as CSV, with formula-injection protection.
+- Drag or swipe the highlight in every selector, flick switches, and scrub the step-through by dragging.
+- Fallback for hosts that block Web Workers, with a structural hang check.
+- Build that pins inline scripts by SHA-256 in a strict Content-Security-Policy and fails on any network API or remote resource.
+- CI with end-to-end tests under the production CSP, CodeQL, Dependabot and tagged releases.
+- Netlify deployment with deploy previews.
+
+### Fixed
+- Values that count toward a rule were left unredacted when they sat inside a filtered match (for example a PAN inside an allowed-domain email).
+- A backtracking custom detector could freeze the tab in the policy simulator.
+- The backtracking stress test never ran the inputs built from should-match cases.
+- The email detector was quadratic on long runs of characters with no "@".
+- Layout no longer stacks on short but wide windows.
+
+[1.0.0]: https://github.com/Kathan2004/Detector-Lab/releases/tag/v1.0.0
