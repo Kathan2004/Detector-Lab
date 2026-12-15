@@ -538,6 +538,13 @@ body::before{z-index:-2;
   linear-gradient(rgb(255 255 255/.035) 1px,transparent 1px) 0 0/120px 120px,
   linear-gradient(90deg,rgb(255 255 255/.035) 1px,transparent 1px) 0 0/120px 120px;
  -webkit-mask-image:radial-gradient(36vmax 36vmax at var(--gx) var(--gy),#000,rgb(0 0 0/.35) 100%);mask-image:radial-gradient(36vmax 36vmax at var(--gx) var(--gy),#000,rgb(0 0 0/.35) 100%)}
+/* without the flashlight: an even grid, softly lit from the top, that ignores the pointer */
+html:not(.flashlight) body::before{
+ background:
+  radial-gradient(rgb(255 255 255/.09) 1px,transparent 1.4px) 0 0/24px 24px,
+  linear-gradient(rgb(255 255 255/.03) 1px,transparent 1px) 0 0/120px 120px,
+  linear-gradient(90deg,rgb(255 255 255/.03) 1px,transparent 1px) 0 0/120px 120px;
+ -webkit-mask-image:linear-gradient(#000,rgb(0 0 0/.35) 85%);mask-image:linear-gradient(#000,rgb(0 0 0/.35) 85%)}
 /* layer 3: film grain so the glass has something to diffuse */
 body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.05;mix-blend-mode:overlay;
  background:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>")}
@@ -553,7 +560,7 @@ body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opa
 /* sheen that follows the pointer across a panel */
 .pnl::after,.side::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:1;opacity:0;transition:opacity .35s;
  background:radial-gradient(320px circle at var(--mx,50%) var(--my,0%),rgb(255 255 255/.075),transparent 65%)}
-.pnl:hover::after,.side:hover::after{opacity:1}
+.flashlight .pnl:hover::after,.flashlight .side:hover::after{opacity:1}
 .topbar::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;pointer-events:none;
  background:linear-gradient(90deg,transparent,rgb(255 255 255/.28) 35%,rgb(255 255 255/.5) 50%,rgb(255 255 255/.28) 65%,transparent)}
 .pnl>*,.side>*{position:relative;z-index:3}
@@ -2195,8 +2202,9 @@ function startLearn(data){
  lRender();
  const d=LN.d;if(d&&typeof d.src==='string')dLoad(d.src,d.text||'',d.ci,false);else dLoad('\\b\\d{4}[ -]?\\d{4}\\b','ID 123456789 or 1234-5678',false,false)}
 
-// pointer light: lights the background grid and puts a sheen on the panel under the pointer
-(()=>{if(typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+// pointer light: lights the background grid and puts a sheen on the panel under the pointer. Off by default.
+const FLASHLIGHT=false;
+(()=>{if(!FLASHLIGHT)return;document.documentElement.classList.add('flashlight');if(typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches)return;
  let ev=null,raf=0;const root=document.documentElement;
  const paint=()=>{raf=0;if(!ev)return;
   root.style.setProperty('--gx',ev.clientX+'px');root.style.setProperty('--gy',ev.clientY+'px');
