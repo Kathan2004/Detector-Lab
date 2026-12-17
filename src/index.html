@@ -1124,6 +1124,7 @@ const VAL={
 };
 const valOptions=()=>Object.entries(VAL).map(([k,o])=>'<option value="'+k+'">'+esc(o.n)+'</option>').join('');
 
+/*@WK1*/
 /* ---------- token parser: highlighting, explanation, features ---------- */
 const CN={d:'one digit, 0 to 9',D:'one character that is not a digit',w:'one letter, digit or underscore',W:'one character that is not a letter, digit or underscore',s:'one space, tab or line break',S:'one character that is not whitespace'};
 function qWords(a,b,lazy){let t;
@@ -1323,6 +1324,7 @@ function productCheck(src,flags){const F=pFeat(src||'');
   const ok=issues.some(x=>x.level==='no')?'no':issues.length?'warn':'ok';
   return{product,note,ok,issues}})}
 
+/*@WK1E*/
 /* ---------- step-through engine ---------- */
 const CLT={d:c=>c>='0'&&c<='9',w:c=>/[A-Za-z0-9_]/.test(c),s:c=>/\s/.test(c)};
 function compileTrace(src,ci){let i=0,cap=0;const names={};
@@ -2132,12 +2134,14 @@ function wEngines(){const E=WEN;const cell=c=>{const v=Array.isArray(c)?c[0]:c;r
   '<div class="k pn">'+esc(r.note)+'</div></td></tr>').join('')}
 
 /* ---------- backtracking ---------- */
+/*@WK3*/
 function wStatic(src){const{T}=parse(src);const W=[];
  for(const g of T)if(g.t==='g'&&g.cl&&g.q&&(g.q.b===Infinity||g.q.b>10)){const a=T.indexOf(g),b=T.indexOf(g.cl);const inner=T.slice(a+1,b);
   if(inner.some(t=>t.t==='q'&&(t.b===Infinity||t.b>10)))W.push('The group '+g.raw+'...'+g.cl.raw+g.q.raw+' repeats, and something inside it repeats too. Nested repetition is the classic cause of catastrophic backtracking. Repeat only one of them.');
   else if(g.alt)W.push('The repeated group '+g.raw+'...'+g.cl.raw+g.q.raw+' has alternatives. If two alternatives can match the same text, the engine can split a long input many ways.')}
  const dots=T.filter(t=>t.raw==='.'&&t.q&&t.q.b===Infinity).length;if(dots>1)W.push('The pattern has '+dots+' unbounded .* or .+ parts. On long lines with no match they retry each other, which grows with the square of the length.');
  return W}
+/*@WK3E*/
 let BTW=null;
 function wStress(){
  const src=WB.src,fl=wFl().replace('g','');if(BTW){BTW.terminate();BTW=null}
@@ -2728,6 +2732,7 @@ function slStart(){$$('nav.views,.seg,.tabs,#wlib,#llist').forEach(slMount);if(d
 
 /* ================= Cloudflare rules emulator ================= */
 /* A recursive descent parser and evaluator for the Rules language (WAF custom rule expressions). It runs here only: no Cloudflare account. The emulator makes no network calls; only the Send to my site button does (cfProbe). */
+/*@WK2*/
 const CFFLD={'http.host':'s','http.request.method':'s','http.request.uri':'s','http.request.uri.path':'s','http.request.uri.query':'s','http.request.full_uri':'s','http.user_agent':'s','http.referer':'s','http.cookie':'s','http.request.body.raw':'s','ip.src':'ip','ssl':'b','http.request.headers':'map','http.request.uri.args':'map','http.request.headers.names':'a','http.request.headers.values':'a','http.request.uri.args.names':'a'};
 const CFFN={lower:[1,1],upper:[1,1],url_decode:[1,2],len:[1,1],starts_with:[2,2],ends_with:[2,2],any:[1,1],all:[1,1]};
 const CFCMP=['eq','ne','lt','le','gt','ge','contains','matches','in','wildcard'];
@@ -2743,7 +2748,8 @@ function cfLex(s){const T=[],OPS=['==','!=','&&','||','^^','<=','>=','..','!','~
   if(m=/^[A-Za-z_][A-Za-z0-9_.]*/.exec(rest)){T.push({k:'id',v:m[0],p:i,e:i+m[0].length});i+=m[0].length;continue}
   const o=OPS.find(x=>rest.startsWith(x));if(!o)throw{msg:'Unexpected character "'+c+'"',pos:i};T.push({k:'op',v:o,p:i,e:i+o.length});i+=o.length}
  return T}
-function cfIp(t){const[a,l]=t.split('/');let n=0n,v,max;
+function cfIp(t){const[a,l,...x]=t.split('/');let n=0n,v,max;if(x.length||l!==undefined&&!/^\d{1,3}$/.test(l))return null;
+ const mp=l===undefined&&/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(a);if(mp)return cfIp(mp[1]);
  if(a.includes(':')){v=6;max=128;const pr=a.split('::');if(pr.length>2)return null;const ex=x=>x?x.split(':'):[],h=ex(pr[0]),tl=pr.length>1?ex(pr[1]):[];
   if(pr.length===1?h.length!==8:h.length+tl.length>7)return null;const g=[...h,...Array(8-h.length-tl.length).fill('0'),...tl];
   if(!g.every(x=>/^[0-9a-f]{1,4}$/i.test(x)))return null;for(const x of g)n=n*65536n+BigInt(parseInt(x,16))}
@@ -2899,7 +2905,7 @@ const awCp=n=>{try{return String.fromCodePoint(n)}catch(e){return''}};
 const awNorm=s=>{const lead=s[0]==='/',seg=s.split('/'),last=seg[seg.length-1],out=[];
  for(const g of seg){if(g===''||g==='.')continue;if(g==='..'&&out.length&&out[out.length-1]!=='..')out.pop();else if(g==='..'&&lead){}else out.push(g)}
  return(lead?'/':'')+out.join('/')+(out.length&&(last===''||last==='.'||last==='..')?'/':'')};
-const awB64=(s,ext)=>{if(ext)s=s.replace(/[^A-Za-z0-9+\/]/g,'');else s=s.replace(/=+$/,'');if(!/^[A-Za-z0-9+\/]*$/.test(s))s=s.replace(/[^A-Za-z0-9+\/].*$/,'');s=s.slice(0,s.length-s.length%4===1?s.length-1:s.length);
+const awB64=(s,ext)=>{if(ext)s=s.replace(/[^A-Za-z0-9+\/]/g,'');else s=s.replace(/=+$/,'');if(!/^[A-Za-z0-9+\/]*$/.test(s))s=s.replace(/[^A-Za-z0-9+\/][\s\S]*$/,'');s=s.slice(0,s.length-s.length%4===1?s.length-1:s.length);
  try{return atob(s)}catch(e){return''}};
 const AWT={NONE:s=>s,LOWERCASE:s=>s.replace(/[A-Z]+/g,c=>c.toLowerCase()),UPPERCASE:s=>s.replace(/[a-z]+/g,c=>c.toUpperCase()),
  URL_DECODE:s=>cfUd(s,''),URL_DECODE_UNI:s=>cfUd(s,'u'),
@@ -2942,8 +2948,8 @@ function awEval(src,q){const warn=[],tr=[],W=m=>{if(!warn.some(x=>x.msg===m))war
   const nm=x=>ci?x.trim().toLowerCase():x;if('All'in mp)return pairs;
   const lst=mp.IncludedHeaders||mp.IncludedCookies||mp.ExcludedHeaders||mp.ExcludedCookies;if(!Array.isArray(lst))E('MatchPattern needs All, Included or Excluded names',path);
   const set=new Set(lst.map(nm)),inc=!!(mp.IncludedHeaders||mp.IncludedCookies);return pairs.filter(([k])=>set.has(nm(k))===inc)};
- const jsEls=(o,sc,inc)=>{const out=[],walk=n=>{if(n&&typeof n==='object'){for(const k of Array.isArray(n)?n.keys():Object.keys(n)){if(!Array.isArray(n)&&sc!=='VALUE')out.push({k:'key',v:String(k)});walk(n[k])}}else if(sc!=='KEY')out.push({k:'value',v:n===null?'null':String(n)})};
-  if(inc){for(const p of inc){let n=o,ok=true;for(const t of p.split('/').slice(1).map(x=>x.replace(/~1/g,'/').replace(/~0/g,'~'))){if(n&&typeof n==='object'&&t in n)n=n[t];else{ok=false;break}}if(ok)walk(n)}}else walk(o);return out};
+ const jsEls=(o,sc,inc)=>{const out=[],walk=(n,dp)=>{if(dp>200){out.deep=true;return}if(n&&typeof n==='object'){for(const k of Array.isArray(n)?n.keys():Object.keys(n)){if(!Array.isArray(n)&&sc!=='VALUE')out.push({k:'key',v:String(k)});walk(n[k],dp+1)}}else if(sc!=='KEY')out.push({k:'value',v:n===null?'null':String(n)})};
+  if(inc){for(const p of inc){let n=o,ok=true;for(const t of p.split('/').slice(1).map(x=>x.replace(/~1/g,'/').replace(/~0/g,'~'))){if(n&&typeof n==='object'&&t in n)n=n[t];else{ok=false;break}}if(ok)walk(n,0)}}else walk(o,0);return out};
  const fld=(F,path)=>{if(!F||typeof F!=='object'||Array.isArray(F)||Object.keys(F).length!==1)E('FieldToMatch needs exactly one option, for example {"UriPath":{}}',path);
   const t=Object.keys(F)[0],o=F[t]||{},p=path+'.'+t;let els=[],force;
   const over=(n)=>{const oh=o.OversizeHandling||'CONTINUE';if(!['CONTINUE','MATCH','NO_MATCH'].includes(oh))E('OversizeHandling must be CONTINUE, MATCH or NO_MATCH',p);
@@ -2960,8 +2966,9 @@ function awEval(src,q){const warn=[],tr=[],W=m=>{if(!warn.some(x=>x.msg===m))war
    case'Cookies':if(!o.MatchScope)E('MatchScope is required (ALL, KEY or VALUE)',p);els=pick(filt(cookies,o.MatchPattern,0,p),o.MatchScope,p);break;
    case'Body':if(body){els=[{k:'body',v:over(bb.length)?cut():body}]}break;
    case'JsonBody':{if(!o.MatchScope||!o.MatchPattern)E('MatchScope and MatchPattern are required',p);if(!body)break;const big=over(bb.length),txt=big?cut():body;let J2;try{J2=JSON.parse(txt)}catch(e){J2=undefined}
-    if(J2===undefined||typeof J2!=='object'){const fb=o.InvalidFallbackBehavior;if(fb==='MATCH')force=true;else if(fb==='NO_MATCH')force=false;else if(fb==='EVALUATE_AS_STRING')els=[{k:'body as text',v:txt}];else I('The body is not parseable JSON; with no InvalidFallbackBehavior AWS inspects up to the parse error. Here nothing is inspected.');break}
-    const mp=o.MatchPattern;els=jsEls(J2,o.MatchScope,'IncludedPaths'in mp?mp.IncludedPaths:null);break}
+    const bad=()=>{const fb=o.InvalidFallbackBehavior;if(fb==='MATCH')force=true;else if(fb==='NO_MATCH')force=false;else if(fb==='EVALUATE_AS_STRING')els=[{k:'body as text',v:txt}];else I('The body is not parseable JSON; with no InvalidFallbackBehavior AWS inspects up to the parse error. Here nothing is inspected.')};
+    if(J2===undefined||typeof J2!=='object'){bad();break}
+    const mp=o.MatchPattern;els=jsEls(J2,o.MatchScope,'IncludedPaths'in mp?mp.IncludedPaths:null);if(els.deep){W(p+': the JSON is nested over 200 levels deep; handled as invalid JSON');els=[];bad()}break}
    case'HeaderOrder':case'JA3Fingerprint':case'JA4Fingerprint':case'UriFragment':E(t+' is not emulated',p);
    default:E('Unknown FieldToMatch option "'+t+'". Supported: UriPath, QueryString, SingleQueryArgument, AllQueryArguments, SingleHeader, Headers, Method, Body, Cookies, JsonBody',p)}
   return{t,els,force}};
@@ -2970,14 +2977,16 @@ function awEval(src,q){const warn=[],tr=[],W=m=>{if(!warn.some(x=>x.msg===m))war
    if(AWNOT.includes(x.Type)){W(x.Type+' is not emulated here; it is treated as NONE');return{...x,f:AWT.NONE,na:1}}
    if(!AWT[x.Type])E('Unknown transformation type "'+x.Type+'"',path+'['+i+']');return{...x,f:AWT[x.Type]}}).sort((a,b)=>a.Priority-b.Priority)};
  const shown=v=>cfFmt(typeof v==='string'?v:String(v));
+ /* BASE64_DECODE and HEX_DECODE give a binary (latin1) string: one char is one byte. */
+ const blen=(v,T)=>T.some(t=>/^(?:BASE64_DECODE(?:_EXT)?|HEX_DECODE)$/.test(t.Type))&&/^[\0-\xff]*$/.test(v)?v.length:enc.encode(v).length;
  /* shared flow for the match statements: pick the elements, transform each, test each; the statement is true when any element matches. */
  const match=(label,n,d,path,test,extra)=>{const e=tl(label,d),f=fld(n.FieldToMatch,path+'.FieldToMatch'),T=txs(n.TextTransformations,path+'.TextTransformations');
   if(f.force!==undefined){e.note='oversize or invalid body handling decided this ('+(f.force?'MATCH':'NO_MATCH')+')';return e.v=f.force}
   if(!f.els.length){e.note='the sample request has no '+f.t+' to inspect; AWS treats a missing component as no match';return e.v=false}
-  let any=false;f.els.slice(0,25).forEach(el=>{let v=el.v;tl(el.k+' = '+shown(v),d+1);
+  let any=false;f.els.forEach((el,ei)=>{const sh=ei<25,mk=tr.length;let v=el.v;tl(el.k+' = '+shown(v),d+1);
    for(const t of T){const nv=t.f(v);tl((t.na?'(not emulated) ':'')+t.Type+' (priority '+t.Priority+') gives '+shown(nv),d+2).note=nv===v?'unchanged':'';v=nv}
-   const r=test(v),row=tl('test on '+shown(v),d+1,extra?extra(v):'');row.v=r;if(r)any=true});
-  if(f.els.length>25)e.note=(f.els.length)+' elements, first 25 shown';return e.v=any};
+   const r=test(v,T),row=tl('test on '+shown(v),d+1,extra?extra(v,T):'');row.v=r;if(r)any=true;if(!sh)tr.length=mk});
+  if(f.els.length>25)e.note=(f.els.length)+' elements tested, first 25 shown; '+(f.els.length-25)+' more elements tested, not shown';return e.v=any};
  const st=(node,d,path)=>{if(!node||typeof node!=='object'||Array.isArray(node)||Object.keys(node).length!==1)E('a statement must be an object with exactly one statement type, for example {"ByteMatchStatement":{...}}',path);
   const t=Object.keys(node)[0],n=node[t],p=path+'.'+t;if(!n||typeof n!=='object')E('the statement body must be an object',p);
   if(AWNO[t])E(t+' '+AWNO[t],p);
@@ -3000,7 +3009,7 @@ function awEval(src,q){const warn=[],tr=[],W=m=>{if(!warn.some(x=>x.msg===m))war
     if(re.unsafe&&v.length>18)throw{msg:'Not run: this pattern has nested repetition that could freeze the page in JavaScript',pos:-1};re.lastIndex=0;return re.test(v)}))}
   case'SizeConstraintStatement':{if(!AWCMP.includes(n.ComparisonOperator))E('ComparisonOperator must be one of '+AWCMP.join(', '),p);if(!Number.isInteger(n.Size)||n.Size<0)E('Size must be a whole number of bytes, 0 or more',p);
    const f={EQ:(a,b)=>a===b,NE:(a,b)=>a!==b,LE:(a,b)=>a<=b,LT:(a,b)=>a<b,GE:(a,b)=>a>=b,GT:(a,b)=>a>b}[n.ComparisonOperator];
-   return match('SizeConstraintStatement '+n.ComparisonOperator+' '+n.Size,n,d,p,v=>f(enc.encode(v).length,n.Size),v=>'size = '+enc.encode(v).length+' bytes')}
+   return match('SizeConstraintStatement '+n.ComparisonOperator+' '+n.Size,n,d,p,(v,T)=>f(blen(v,T),n.Size),(v,T)=>'size = '+blen(v,T)+' bytes')}
   case'IPSetReferenceStatement':{if(!Array.isArray(n.Addresses)||!n.Addresses.length)E('the IP set is external (ARN), so paste its CIDRs inline as "Addresses":["198.51.100.0/24"]',p);
    const L=n.Addresses.map(a=>{const r=typeof a==='string'?cfIp(a.trim()):null;if(!r)E('"'+a+'" is not a valid IPv4 or IPv6 address or CIDR',p);return r}),e=tl(t+' '+n.Addresses.join(', '),d);let ip=R.ip,src='client IP';
    const fc=n.IPSetForwardedIPConfig;
@@ -3024,6 +3033,7 @@ function azEval(src,q){const warn=[],tr=[],W=m=>{if(!warn.some(x=>x.msg===m))war
  if(Array.isArray(root))rules=root;else if(root&&typeof root==='object')rules='matchConditions'in root?[root]:cr(root.customRules)||(root.properties&&cr(root.properties.customRules));
  if(!rules||!rules.length)return{err:{msg:'Expected a custom rule {name, priority, ruleType, action, matchConditions}, a list of rules, or a policy with customRules',pos:0},warn};
  const R=cfReq(q),enc=new TextEncoder(),body=q.body||'',qs=R.f['http.request.uri.query'],tl=(x,d,note)=>{const e={d,x,v:null,note:note||''};tr.push(e);return e},shown=v=>cfFmt(String(v));
+ if(!R.ip)W('The sample Client IP '+JSON.stringify(R.ipraw)+' is not a valid IPv4 or IPv6 address; IP conditions cannot match it');
  const pairs=s=>s.split(/[&;]/).filter(Boolean).map(kv=>{const j=kv.indexOf('=');return j<0?[kv,'']:[kv.slice(0,j),kv.slice(j+1)]});
  const byName=(prs,sel,lab)=>prs.filter(([k])=>!sel||k.toLowerCase()===sel.toLowerCase()).map(([k,v])=>({k:lab+' '+k,v}));
  const cookies=pairs((R.H.cookie||[]).join(';').replace(/;\s*/g,';'));
@@ -3061,9 +3071,10 @@ function azEval(src,q){const warn=[],tr=[],W=m=>{if(!warn.some(x=>x.msg===m))war
   else{const f={Equal:(v,x)=>v===x,Contains:(v,x)=>v.includes(x),BeginsWith:(v,x)=>v.startsWith(x),EndsWith:(v,x)=>v.endsWith(x)}[op];test=v=>vals.some(x=>f(v,x));if(op!=='Any')I('Equal, Contains, BeginsWith and EndsWith are case-sensitive here; add a Lowercase transform to ignore case.')}
   const e=tl('Condition '+mv.map(m=>m.variableName+(m.selector||c.selector?'['+(m.selector||c.selector)+']':'')).join(' | ')+' '+(neg?'NOT ':'')+op+(op==='Any'?'':' '+vals.map(shown).join(' | ')),d);
   let any=false,n=0;
-  for(const m of mv)for(const el of els(m.variableName,m.selector??c.selector,p)){if(n++>=25)break;let v=el.v;tl(el.k+' = '+shown(v),d+1);
-   for(const[nm,fn]of T){const nv=fn(v);tl(nm+' gives '+shown(nv),d+2).note=nv===v?'unchanged':'';v=nv}
-   const r=test(v),row=tl('test '+op+' on '+shown(v),d+1);row.v=r;if(r)any=true}
+  for(const m of mv)for(const el of els(m.variableName,m.selector??c.selector,p)){const sh=n++<25,mk=tr.length;let v=el.v;tl(el.k+' = '+shown(v),d+1);
+   for(const[nm,fn]of T){let nv;try{nv=fn(v)}catch(x){E('transform '+nm+' failed on this value ('+x.message+')',p+'.transforms')}tl(nm+' gives '+shown(nv),d+2).note=nv===v?'unchanged':'';v=nv}
+   const r=test(v),row=tl('test '+op+' on '+shown(v),d+1);row.v=r;if(r)any=true;if(!sh)tr.length=mk}
+  if(n>25)e.note=n+' elements tested, first 25 shown; '+(n-25)+' more elements tested, not shown';
   if(!n)e.note='the sample request has no such component; the test is false'+(neg?', negated to true':'');else if(neg)e.note='negated: the test was '+any;
   return e.v=neg?!any:any};
  const out={warn,trace:tr,act:''};
@@ -3072,20 +3083,22 @@ function azEval(src,q){const warn=[],tr=[],W=m=>{if(!warn.some(x=>x.msg===m))war
    if(r.ruleType&&String(r.ruleType)!=='MatchRule'){if(/rate/i.test(r.ruleType))E('RateLimitRule is not emulated (needs request history)','customRules['+i+']');E('ruleType must be MatchRule','customRules['+i+']')}
    if(!Array.isArray(r.matchConditions)||!r.matchConditions.length)E('matchConditions must be a non-empty list','customRules['+i+']');return{r,i}}).sort((a,b)=>a.r.priority-b.r.priority||a.i-b.i);
   if(rs.length>100)W('Application Gateway allows up to 100 custom rules per policy');
-  rs.forEach((x,i)=>{if(x.r.priority<1||x.r.priority>100)W('Application Gateway priorities must be 1 to 100 (rule "'+(x.r.name||x.i)+'" has '+x.r.priority+')');if(i&&rs[i-1].r.priority===x.r.priority)W('Priority '+x.r.priority+' is used twice; Azure requires unique priorities')});
+  const fd=rs.some(x=>x.r.enabledState!==undefined||x.r.action==='Redirect')||/frontdoor/i.test(src);
+  rs.forEach((x,i)=>{if(!fd&&(x.r.priority<1||x.r.priority>100))W('Application Gateway priorities must be 1 to 100 (rule "'+(x.r.name||x.i)+'" has '+x.r.priority+')');if(i&&rs[i-1].r.priority===x.r.priority)W('Priority '+x.r.priority+' is used twice; Azure requires unique priorities')});
   const logs=[];let fired=null;
   for(const{r,i}of rs){const nm=r.name||'rule '+(i+1),p='customRules['+i+']';
    if(fired){tl('Rule "'+nm+'" priority '+r.priority,0,'not evaluated: the rule "'+(fired.r.name||'') +'" already decided the request');continue}
-   if(r.state&&String(r.state).toLowerCase()==='disabled'){tl('Rule "'+nm+'" priority '+r.priority,0,'disabled, skipped');continue}
-   const act=r.action||'';if(!['Allow','Block','Log','Redirect','AnomalyScoring'].includes(act))W(p+': action "'+act+'" is not one of Allow, Block, Log, Redirect');
+   if(String(r.state||r.enabledState||'').toLowerCase()==='disabled'){tl('Rule "'+nm+'" priority '+r.priority,0,'disabled, skipped');continue}
+   const act=r.action||'',cont=act==='Log'||act==='AnomalyScoring';if(!['Allow','Block','Log','Redirect','AnomalyScoring'].includes(act))W(p+': action "'+act+'" is not one of Allow, Block, Log, Redirect, AnomalyScoring; it is treated as ending evaluation here (not confirmed in the docs)');
    const e=tl('Rule "'+nm+'" priority '+r.priority+' action '+act,0),ok=r.matchConditions.every(function(){return true})&&r.matchConditions.map((c,j)=>cond(c,1,p+'.matchConditions['+j+']')).every(Boolean);
-   e.v=ok;e.note=ok?(act==='Log'?'logged; evaluation continues':'all conditions true; evaluation stops'):'a condition was false';
-   if(ok){if(act==='Log')logs.push(nm);else fired={r,i}}}
+   e.v=ok;e.note=ok?(act==='Log'?'logged; evaluation continues':act==='AnomalyScoring'?'anomaly score raised; evaluation continues':'all conditions true; evaluation stops'):'a condition was false';
+   if(ok){if(cont)logs.push(nm);else fired={r,i}}}
   const lg=logs.length?' Logged by: '+logs.join(', ')+'.':'';
   if(fired){out.v=true;out.act=fired.r.action;out.sum='Rule "'+(fired.r.name||'rule '+(fired.i+1))+'" (priority '+fired.r.priority+') matches first, so the '+fired.r.action+' action applies and evaluation stops.'+lg}
   else{out.v=logs.length>0;out.sum=logs.length?'Only Log rules matched ('+logs.join(', ')+'); the request continues to the managed rules.':'No custom rule matches; the request moves on to the managed rule set.'}}
  catch(e){if(e&&e.msg!==undefined)out.err=e;else throw e}
  return out}
+/*@WK2E*/
 const AZEX={enc:['Encoded script in query','{"name":"BlockScriptQuery","priority":10,"ruleType":"MatchRule","action":"Block","matchConditions":[{"matchVariables":[{"variableName":"QueryString"}],"operator":"Contains","negationConditon":false,"matchValues":["<script"],"transforms":["UrlDecode","Lowercase"]}]}'],
  ua:['Scanner user agent, not internal','{"customRules":[{"name":"AllowOffice","priority":5,"ruleType":"MatchRule","action":"Allow","matchConditions":[{"matchVariables":[{"variableName":"RemoteAddr"}],"operator":"IPMatch","matchValues":["10.0.0.0/8"]}]},{"name":"BlockScanners","priority":20,"ruleType":"MatchRule","action":"Block","matchConditions":[{"matchVariables":[{"variableName":"RequestHeaders","selector":"User-Agent"}],"operator":"Regex","matchValues":["sqlmap|nikto"],"transforms":["Lowercase"]}]}]}'],
  fd:['Front Door style: block PUT','{"name":"BlockPUT","priority":2,"ruleType":"MatchRule","matchConditions":[{"matchVariable":"RequestMethod","operator":"Equal","negateCondition":false,"matchValue":["PUT"]}],"action":"Block"}']};
@@ -3104,9 +3117,30 @@ const CFS={scanner:{n:'Scanner on /admin',method:'GET',url:'https://www.example.
 let CF=CFDEF(),cfT;
 const cfSave=()=>{if(noSave)return;try{localStorage.setItem(CFKEY,JSON.stringify(CF))}catch(e){}};
 const CFIDS={rule:'#cfrule',aws:'#awrule',azure:'#azrule',method:'#cfmeth',url:'#cfurl',hdr:'#cfhdr',ip:'#cfip',body:'#cfbody'};
+/* The WAF emulators run in a worker built from this page's own source (the pure evaluator code only), so a catastrophic regex cannot freeze the page. Hard stop after 2 s. */
+const APPSRC=document.currentScript?document.currentScript.textContent:'';
+const WAFLIM=2000,wkCut=n=>{const a=APPSRC.indexOf('/*@'+n+'*/'),b=APPSRC.indexOf('/*@'+n+'E*/');return a>=0&&b>a?APPSRC.slice(a,b):''};
+let cfSeq=0,cfW=null,cfWmode='blob',cfWurl='';
+function wafWorkerSrc(){return'const esc='+esc.toString()+';'+wkCut('WK1')+wkCut('WK3')+wkCut('WK2')+`;self.onmessage=e=>{const{id,mode,T,q}=e.data;let r;try{r=mode==='aws'?awEval(T,q):mode==='azure'?azEval(T,q):cfEval(T,q)}catch(x){r={err:{msg:x&&x.msg!==undefined?String(x.msg):'Internal error: '+String(x&&x.message||x),pos:x&&x.msg!==undefined&&typeof x.pos==='number'?x.pos:-1},warn:[]}}
+postMessage({id,r:{v:r.v,err:r.err,warn:r.warn||[],trace:r.trace||[],sum:r.sum,act:r.act}})}`}
+function wafWorker(){const src=wafWorkerSrc();if(cfWmode==='blob'){try{if(!cfWurl)cfWurl=URL.createObjectURL(new Blob([src],{type:'text/javascript'}));return new Worker(cfWurl)}catch(e){cfWmode='data'}}
+ if(cfWmode==='data'){try{return new Worker('data:text/javascript;charset=utf-8,'+encodeURIComponent(src))}catch(e){cfWmode='inline'}}return null}
+const cfFail=m=>({err:{msg:m,pos:-1},warn:[],trace:[]});
+let cfBusy=false;
+function cfEvalAsync(mode,T,q){return new Promise(res=>{
+ if(cfBusy&&cfW){cfW.terminate();cfW=null}   /* a new run replaces any run still going; an idle worker is reused */
+ const w=cfW||(cfW=wafWorker());cfBusy=true;
+ const fin=r=>{clearTimeout(stop);if(cfW===w)cfBusy=false;res(r)},kill=()=>{w.terminate();if(cfW===w){cfW=null;cfBusy=false}};
+ if(!w){cfBusy=false;try{res(mode==='aws'?awEval(T,q):mode==='azure'?azEval(T,q):cfEval(T,q))}catch(x){res(cfFail(x&&x.msg!==undefined?String(x.msg):'Internal error: '+String(x&&x.message||x)))}return}
+ const stop=setTimeout(()=>{kill();res(cfFail("Stopped: a regex took too long (the real engine is linear-time; this browser's is not)"))},WAFLIM);
+ w.onmessage=e=>fin(e.data.r);
+ w.onerror=ev=>{if(ev&&ev.preventDefault)ev.preventDefault();clearTimeout(stop);kill();cfWmode=cfWmode==='blob'?'data':'inline';cfEvalAsync(mode,T,q).then(res)};
+ w.postMessage({id:0,mode,T,q})})}
 let cfHeld=false;
-function cfRun(){clearTimeout(cfT);if(cfHeld){$('#cfvh').textContent='NOT RUN';$('#cfvh').className='vh';$('#cfdot').className='dot';$('#cfvs').textContent='Shared rules run when you press Run.';$('#cfrun').hidden=false;$('#cfcaret').hidden=true;$('#cftr').innerHTML='';$('#cfwarn').innerHTML='';return}
- $('#cfrun').hidden=true;const aw=CF.mode==='aws',az=CF.mode==='azure',T=aw?CF.aws:az?CF.azure:CF.rule,r=aw?awEval(T,CF):az?azEval(T,CF):cfEval(T,CF),vh=$('#cfvh'),dot=$('#cfdot');let s='',sm=r.err?'':r.sum?r.sum:aw?(r.v?'The statement matches this request'+(r.act?', so the '+r.act+' action would apply.':'.'):'The statement does not match this request, so the rule would not run.'):r.v?'The rule expression is true for this request, so its action would run.':'The rule expression is false for this request, so it would not run.';
+function cfRun(){clearTimeout(cfT);if(cfHeld){cfSeq++;$('#cfvh').textContent='NOT RUN';$('#cfvh').className='vh';$('#cfdot').className='dot';$('#cfvs').textContent='Shared rules run when you press Run.';$('#cfrun').hidden=false;$('#cfcaret').hidden=true;$('#cftr').innerHTML='';$('#cfwarn').innerHTML='';return}
+ $('#cfrun').hidden=true;const aw=CF.mode==='aws',az=CF.mode==='azure',T=aw?CF.aws:az?CF.azure:CF.rule,id=++cfSeq,slow=setTimeout(()=>{if(id===cfSeq){$('#cfvh').textContent='Testing';$('#cfvh').className='vh';$('#cfdot').className='dot'}},250);
+ cfEvalAsync(aw?'aws':az?'azure':'cf',T,CF).then(r=>{clearTimeout(slow);if(id===cfSeq)cfPaint(r,T,aw)})}
+function cfPaint(r,T,aw){const vh=$('#cfvh'),dot=$('#cfdot');let s='',sm=r.err?'':r.sum?r.sum:aw?(r.v?'The statement matches this request'+(r.act?', so the '+r.act+' action would apply.':'.'):'The statement does not match this request, so the rule would not run.'):r.v?'The rule expression is true for this request, so its action would run.':'The rule expression is false for this request, so it would not run.';
  const w=r.warn.filter(x=>x.k==='warn'),inf=r.warn.filter(x=>x.k!=='warn');
  vh.textContent=r.err?'ERROR':r.v?'MATCH':'NO MATCH';vh.className='vh '+(r.err||r.v?'hit':'good');dot.className='dot '+(r.err||r.v?'hit':'good');
  if(r.err&&r.err.pos<0)sm='Error: '+r.err.msg;

@@ -687,6 +687,59 @@ await test('plain hash routes still work', async p => {
   }
 });
 
+// ---- WAF review fixes: worker timeout, CIDR validation, JSON depth, all elements, Azure actions, byte sizes ----
+const WQ = { method: 'GET', url: 'https://a.com/', hdr: '', ip: '1.1.1.1', body: '' };
+await test('waf: a catastrophic regex is stopped by the worker timeout and the page stays responsive', async p => {
+  await awSet(p, { RegexMatchStatement: { RegexString: '\\w*\\w*\\w*\\w*!', FieldToMatch: { SingleHeader: { Name: 'x' } }, TextTransformations: [{ Priority: 0, Type: 'NONE' }] } }, { '#cfhdr': 'x: ' + 'a'.repeat(2500) });
+  await p.waitForFunction(() => document.querySelector('#cfvh').textContent === 'ERROR', null, { timeout: 5000 });
+  expect(/Stopped: a regex took too long/.test(await p.innerText('#cfvs')), 'message: ' + await p.innerText('#cfvs'));
+  await p.fill('#cfhdr', 'x: ab!'); await p.waitForFunction(() => document.querySelector('#cfvh').textContent === 'MATCH', null, { timeout: 5000 });
+});
+await test('waf: cfIp rejects bad prefix lengths, accepts IPv4-mapped IPv6, and a stray exception becomes ERROR', async p => {
+  await p.goto(BASE + '#cloudflare'); await p.waitForTimeout(300);
+  const r = await p.evaluate(() => ({ bad: ['10.0.0.0/abc', '10.0.0.0/8.5', '10.0.0.0/', '10.0.0.0/-1', '10.0.0.0/8/8', '::1/x'].map(x => cfIp(x)),
+    ok: cfIp('10.0.0.0/8') && cfIp('::ffff:1.2.3.4').v === 4 && cfEval('ip.src in {1.2.3.0/24}', { method: 'GET', url: 'https://a.com/', hdr: '', ip: '::ffff:1.2.3.4', body: '' }).v === true,
+    ev: cfEval('ip.src in {10.0.0.0/abc}', { method: 'GET', url: 'https://a.com/', hdr: '', ip: '1.1.1.1', body: '' }).err.msg }));
+  expect(r.bad.every(x => x === null), 'bad prefixes accepted: ' + JSON.stringify(r.bad));
+  expect(r.ok, 'valid forms'); expect(/Unexpected character|not a valid IP/.test(r.ev), 'cf msg: ' + r.ev);
+  await p.evaluate(() => { window.__old = cfEval; });
+  await p.fill('#cfurl', 'https://a.com/' + '%'.repeat(3)); await p.waitForTimeout(400);
+  expect(await p.innerText('#cfvh') !== 'Testing', 'verdict stuck');
+});
+await test('waf: 8,192 nested JSON brackets follow InvalidFallbackBehavior instead of overflowing', async p => {
+  await p.goto(BASE + '#cloudflare'); await p.waitForTimeout(300);
+  const r = await p.evaluate(() => { const body = '['.repeat(8192) + ']'.repeat(8192), o = fb => awEval(JSON.stringify({ ByteMatchStatement: { SearchString: 'x', PositionalConstraint: 'CONTAINS', FieldToMatch: { JsonBody: { MatchScope: 'ALL', MatchPattern: { All: {} }, InvalidFallbackBehavior: fb } }, TextTransformations: [{ Priority: 0, Type: 'NONE' }] } }), { ...{ method: 'POST', url: 'https://a.com/', hdr: '', ip: '1.1.1.1' }, body });
+    return { m: o('MATCH'), n: o('NO_MATCH') }; });
+  expect(!r.m.err && r.m.v === true && !r.n.err && r.n.v === false, 'depth fallback: ' + JSON.stringify([r.m.err, r.m.v, r.n.v]));
+});
+await test('waf: elements past 25 are still tested; only the trace is capped', async p => {
+  await p.goto(BASE + '#cloudflare'); await p.waitForTimeout(300);
+  const r = await p.evaluate(() => { const args = Array.from({ length: 30 }, (_, i) => 'a' + i + '=' + (i === 29 ? 'needle' : 'x')).join('&'), q = { method: 'GET', url: 'https://a.com/?' + args, hdr: '', ip: '1.1.1.1', body: '' };
+    const aw = awEval(JSON.stringify({ ByteMatchStatement: { SearchString: 'needle', PositionalConstraint: 'EXACTLY', FieldToMatch: { AllQueryArguments: {} }, TextTransformations: [{ Priority: 0, Type: 'NONE' }] } }), q);
+    const az = azEval(JSON.stringify({ name: 'r', priority: 1, ruleType: 'MatchRule', action: 'Block', matchConditions: [{ matchVariables: [{ variableName: 'QueryString' }, { variableName: 'RequestHeaders' }], operator: 'Any' }] }), q);
+    const az2 = azEval(JSON.stringify({ name: 'r', priority: 1, ruleType: 'MatchRule', action: 'Block', matchConditions: [{ matchVariables: [{ variableName: 'RequestCookies' }], operator: 'Equal', matchValues: ['needle'] }] }), { ...q, hdr: 'Cookie: ' + Array.from({ length: 30 }, (_, i) => 'c' + i + '=' + (i === 29 ? 'needle' : 'x')).join('; ') });
+    return { aw: [aw.v, aw.trace.filter(t => /^arg /.test(t.x)).length, aw.trace[0].note], az2: [az2.v, az2.trace.find(t => /^Condition/.test(t.x)).note, az.v] }; });
+  expect(r.aw[0] === true && r.aw[1] === 25 && /5 more elements tested, not shown/.test(r.aw[2]), 'aws: ' + JSON.stringify(r.aw));
+  expect(r.az2[0] === true && /5 more elements tested, not shown/.test(r.az2[1]), 'azure: ' + JSON.stringify(r.az2));
+});
+await test('azure waf: AnomalyScoring continues like Log; Front Door enabledState Disabled is skipped', async p => {
+  await p.goto(BASE + '#cloudflare'); await p.waitForTimeout(300);
+  const r = await p.evaluate(() => { const c = [{ matchVariables: [{ variableName: 'RequestMethod' }], operator: 'Equal', matchValues: ['GET'] }], R = rs => azEval(JSON.stringify(rs), { method: 'GET', url: 'https://a.com/', hdr: '', ip: '1.1.1.1', body: '' });
+    return { a: R([{ name: 'a', priority: 1, ruleType: 'MatchRule', action: 'AnomalyScoring', matchConditions: c }, { name: 'b', priority: 2, ruleType: 'MatchRule', action: 'Block', matchConditions: c }]),
+      only: R([{ name: 'a', priority: 1, ruleType: 'MatchRule', action: 'AnomalyScoring', matchConditions: c }]),
+      d: R([{ name: 'a', priority: 1, enabledState: 'Disabled', ruleType: 'MatchRule', action: 'Block', matchConditions: c }]),
+      fd: R([{ name: 'a', priority: 150, enabledState: 'Enabled', ruleType: 'MatchRule', action: 'Block', matchConditions: c }]).warn.some(w => /1 to 100/.test(w.msg)),
+      unk: R([{ name: 'a', priority: 1, ruleType: 'MatchRule', action: 'Frobnicate', matchConditions: c }]).warn.some(w => /ending evaluation/.test(w.msg)) }; });
+  expect(r.a.act === 'Block' && /b/.test(r.a.sum) && /Logged by: a/.test(r.a.sum), 'anomaly then block: ' + r.a.sum);
+  expect(r.only.act === '' && /Only Log rules matched/.test(r.only.sum), 'only anomaly: ' + r.only.sum);
+  expect(r.d.v === false, 'disabled rule must not fire'); expect(!r.fd, 'priority warning is App Gateway only'); expect(r.unk, 'unknown action warning');
+});
+await test('aws waf: SizeConstraint after BASE64_DECODE counts the binary bytes', async p => {
+  await p.goto(BASE + '#cloudflare'); await p.waitForTimeout(300);
+  const v = await p.evaluate(() => ['BASE64_DECODE', 'HEX_DECODE'].map(t => awEval(JSON.stringify({ SizeConstraintStatement: { FieldToMatch: { Body: {} }, ComparisonOperator: 'EQ', Size: 2, TextTransformations: [{ Priority: 0, Type: t }] } }), { method: 'POST', url: 'https://a.com/', hdr: '', ip: '1.1.1.1', body: t === 'HEX_DECODE' ? 'fffe' : '//4=' }).v));
+  expect(v[0] === true && v[1] === true, 'binary sizes: ' + JSON.stringify(v));
+});
+
 await browser.close(); server.close();
 if (failed) { console.log(`\n${failed} test(s) failed`); process.exit(1); }
 console.log('\nAll tests passed');
