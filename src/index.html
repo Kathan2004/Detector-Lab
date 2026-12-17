@@ -659,6 +659,7 @@ nav.views{height:40px;width:100%}
 .stage{cursor:ew-resize;touch-action:pan-y;user-select:none;-webkit-user-select:none}
 @media(prefers-reduced-motion:reduce){.sl.ready>.thumb{transition:none}}
 @media(prefers-reduced-motion:reduce){mark.flash{animation:none;outline:2px solid var(--red)}.dtx span{transition:none}}
+.shbn{flex:none;display:flex;align-items:center;gap:12px;padding:6px 14px;background:var(--warns);color:var(--ink);font-size:13px}.shbn[hidden]{display:none}.shs{margin:0 8px;font-size:12.5px}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -675,6 +676,7 @@ nav.views{height:40px;width:100%}
 <a class="kb" id="srclink" href="https://github.com/Kathan2004/Detector-Lab" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;text-decoration:none">Source</a>
 <button class="kb" id="kbtn" title="Keyboard shortcuts (press ?)">Shortcuts</button>
 </header>
+<div id="shbn" class="shbn" role="status" hidden><span id="shbt"></span><button class="btn" id="shbx">Dismiss</button></div>
 
 <dialog id="kbd" aria-labelledby="kbdh"><div class="kbdin"><div class="pth"><h2 id="kbdh">Keyboard shortcuts</h2><button class="ib" id="kbdx">Close</button></div><ul class="kbl" id="kbdl"></ul></div></dialog>
 
@@ -708,6 +710,8 @@ nav.views{height:40px;width:100%}
 <h2 class="sh">Actions</h2>
 <button class="nb" id="wstep">Step through this pattern</button>
 <button class="nb" id="wsend">Send to the policy simulator</button>
+<button class="nb shr" data-sh="workbench">Share link</button><span class="k shs" role="status"></span>
+<p class="foot">The data lives in the link itself. Anyone with the link sees it; do not share real sensitive data.</p>
 </div>
 <details class="sgrp about"><summary>What this adds to a regex tester</summary>
 <ul>
@@ -938,8 +942,10 @@ nav.views{height:40px;width:100%}
 <label class="tog"><input type="checkbox" id="mask"> Mask values in results</label>
 <button class="btn" id="openf">Open file</button><input type="file" id="filein" hidden accept=".txt,.csv,.tsv,.log,.json,.md,.xml,.yaml,.yml,.env,.sql,.ini,.conf,text/*">
 <button class="btn" id="clear">Clear text</button>
+<button class="btn shr" data-sh="policy">Share link</button><span class="k shs" role="status"></span>
 <button class="btn p" id="cpred">Copy redacted text</button>
 </div>
+<p class="foot">Share link puts the text, added detectors and the Zscaler and Purview panels in the link itself. Anyone with the link sees it; do not share real sensitive data.</p>
 <p class="foot" id="ffoot">Sample values are test numbers or made up. Drop a text file on the sheet to scan it; it stays in this browser.</p>
 </section>
 
@@ -1021,7 +1027,8 @@ nav.views{height:40px;width:100%}
 </section>
 <div class="bench">
 <section class="pnl">
-<div class="pth"><h2>Rule expression</h2><button class="btn" id="cfex">Reset to example</button></div>
+<div class="pth"><h2>Rule expression</h2><span class="grow" style="flex:1"></span><button class="btn shr" data-sh="cloudflare">Share link</button><span class="k shs" role="status" style="margin:0"></span><button class="btn" id="cfex">Reset to example</button></div>
+<p class="foot">Share link puts the expression and sample request in the link itself. Anyone with the link sees it; do not share real sensitive data.</p>
 <textarea class="cfa" id="cfrule" rows="6" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Cloudflare rule expression"></textarea>
 <p class="foot">Cloudflare Rules language: fields, eq ne lt le gt ge contains matches in wildcard, lower() upper() url_decode() len() starts_with() ends_with() any() all(), and or not xor. The emulator runs here only. Nothing is sent unless you press Send to my site below.</p>
 </section>
@@ -1510,10 +1517,11 @@ const DEF=()=>({text:SAMPLES.refund,preset:'refund',mask:false,win:60,uniq:true,
 let cSeq=0;
 const newC=o=>({id:'c'+(++cSeq),name:String(o.name||'Custom pattern'),re:typeof o.re==='string'?o.re:'',i:!!o.i,kw:!!o.kw,words:String(o.words||''),min:Math.max(1,parseInt(o.min)||1),val:VAL[o.val]?o.val:'none'});
 
+let noSave=/^#(workbench|policy|cloudflare)\/s=/.test(location.hash);/* true while a shared link is shown: nothing is written to localStorage until the user edits */
 let S=DEF(),last={out:[],per:{},placed:[]};
 const KEY='dlp-detector-lab-v1';
 const load=()=>{try{return JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){return null}};
-let tSave;const save=()=>{clearTimeout(tSave);tSave=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}},300)};
+let tSave;const save=()=>{clearTimeout(tSave);tSave=setTimeout(()=>{if(noSave)return;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}},300)};
 const merge=o=>{if(!o||typeof o!=='object')return;const d=DEF();
  for(const k of ['text','preset','mask','win','uniq','act','filter'])if(k in o&&typeof o[k]===typeof d[k])S[k]=o[k];
  if(o.det)for(const x of DET)if(o.det[x.id])S.det[x.id]={...d.det[x.id],...o.det[x.id]};
@@ -1666,8 +1674,9 @@ const zNew=n=>({name:'Dictionary '+n,mode:ZANY,prox:0,pats:[{re:n===1?'[A-Z]{5}\
 let ZS={dicts:[zNew(1)],expr:'D1.S > 0'},ZR={key:'',pr:[],matches:[]},zGen=0,zT;
 const ZRUN=new Runner(1500);
 const zKeyNow=()=>S.text+'\u0001'+JSON.stringify(ZS.dicts);
-const zSave=()=>{try{localStorage.setItem(ZKEY,JSON.stringify(ZS))}catch(e){}};
-function zLoad(){try{const o=JSON.parse(localStorage.getItem(ZKEY)||'null');if(!o||!Array.isArray(o.dicts)||!o.dicts.length)return;
+const zSave=()=>{if(noSave)return;try{localStorage.setItem(ZKEY,JSON.stringify(ZS))}catch(e){}};
+function zLoad(){try{zFrom(JSON.parse(localStorage.getItem(ZKEY)||'null'))}catch(e){}}
+function zFrom(o){try{if(!o||!Array.isArray(o.dicts)||!o.dicts.length)return;
  ZS={expr:typeof o.expr==='string'?o.expr:'',dicts:o.dicts.slice(0,10).map((d,i)=>({name:String(d.name||'Dictionary '+(i+1)),mode:d.mode===ZWITH?ZWITH:ZANY,prox:Math.max(0,parseInt(d.prox)||0),
   pats:(Array.isArray(d.pats)?d.pats:[]).slice(0,50).map(p=>({re:String(p.re||''),u:!!p.u})),phr:(Array.isArray(d.phr)?d.phr:[]).slice(0,50).map(p=>({t:String(p.t||''),u:!!p.u}))}))}}catch(e){}}
 const zRej=src=>{const r=productCheck(src).find(p=>p.product==='Zscaler ZIA DLP');return r?r.issues.filter(i=>i.level==='no').map(i=>i.msg):[]};
@@ -1759,8 +1768,9 @@ const pNew=()=>({name:'Card with keyword',prox:300,re:'\\b\\d{4}[ -]?\\d{4}[ -]?
 let PS=pNew(),PR={key:'',pri:null,sup:[],matches:[]},pGen=0,pT;
 const PRUN=new Runner(1500);
 const pKeyNow=()=>S.text+'\u0001'+JSON.stringify(PS);
-const pSave=()=>{try{localStorage.setItem(PKEY,JSON.stringify(PS))}catch(e){}};
-function pLoad(){try{const o=JSON.parse(localStorage.getItem(PKEY)||'null');if(!o||typeof o!=='object')return;const d=pNew(),s=x=>String(x==null?'':x);
+const pSave=()=>{if(noSave)return;try{localStorage.setItem(PKEY,JSON.stringify(PS))}catch(e){}};
+function pLoad(){try{pFrom(JSON.parse(localStorage.getItem(PKEY)||'null'))}catch(e){}}
+function pFrom(o){try{if(!o||typeof o!=='object')return;const d=pNew(),s=x=>String(x==null?'':x);
  PS={name:s(o.name||d.name),prox:Math.min(100000,Math.max(1,parseInt(o.prox)||300)),re:s(o.re),val:PVAL[o.val]?o.val:'',n:Math.max(1,parseInt(o.n)||1),lvl:PCONF[o.lvl]?o.lvl:'Medium',
   sup:(Array.isArray(o.sup)?o.sup:[]).slice(0,20).map(x=>({k:x.k==='re'?'re':'kw',v:s(x.v),min:Math.max(1,parseInt(x.min)||1)})),
   pat:(Array.isArray(o.pat)?o.pat:[]).slice(0,10).map(x=>({c:PCONF[x.c]?x.c:'Low',req:s(x.req),any:s(x.any),amin:Math.max(0,parseInt(x.amin)||0),amax:x.amax===''||x.amax==null?'':Math.max(0,parseInt(x.amax)||0)}))}}catch(e){}}
@@ -1987,7 +1997,7 @@ const WKEY='dlp-lab-wb-v1';
 const WDEF=()=>({lib:'',src:'',fl:'',val:'none',text:'',yes:'',no:'',mode:'find',tab:'m',rep:'[REDACTED]',mask:false,rv:true,lang:'js',rt:'x',vb:''});
 let WB=WDEF(),WR=null,BT={state:'idle'},WEN=null;
 const WRUN=new Runner(1500);
-const wSave=()=>{try{localStorage.setItem(WKEY,JSON.stringify(WB))}catch(e){}};
+const wSave=()=>{if(noSave)return;try{localStorage.setItem(WKEY,JSON.stringify(WB))}catch(e){}};
 const wLoad=o=>{if(!o||typeof o!=='object')return;const d=WDEF();for(const k in d)if(k in o&&typeof o[k]===typeof d[k])WB[k]=o[k]};
 const wFl=()=>WB.fl;
 const lines=s=>s.split('\n').map(x=>x.replace(/\r$/,'')).filter(x=>x.length);
@@ -2456,7 +2466,7 @@ const KEYS=[['/','Go to the pattern'],['?','Show these shortcuts'],['Alt + 1, 2,
 function kOpen(){const d=$('#kbd');if(d.open)return;if(typeof d.showModal==='function')d.showModal();else d.setAttribute('open','')}
 function kClose(){const d=$('#kbd');if(typeof d.close==='function'&&d.open)d.close();else d.removeAttribute('open')}
 const inField=t=>t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.tagName==='SELECT'||t.isContentEditable);
-function kDown(e){const view=(location.hash||'#workbench').slice(1).split('?')[0]||'workbench';
+function kDown(e){const view=(location.hash||'#workbench').slice(1).split('?')[0].split('/')[0]||'workbench';
  if(e.altKey&&!e.ctrlKey&&!e.metaKey&&/^Digit[1234]$/.test(e.code)){e.preventDefault();location.hash='#'+['workbench','learn','policy','cloudflare'][+e.code.slice(5)-1];return}
  if(e.altKey&&(e.key==='ArrowRight'||e.key==='ArrowLeft')&&view==='workbench'){e.preventDefault();const ts=$$('[data-wt]').map(b=>b.dataset.wt);const i=ts.indexOf(WB.tab);const n=ts[(i+(e.key==='ArrowRight'?1:ts.length-1))%ts.length];wSetTab(n);$('[data-wt="'+n+'"]').focus();return}
  if((e.ctrlKey||e.metaKey)&&!e.altKey&&e.key.toLowerCase()==='s'&&view==='workbench'){e.preventDefault();const n=$('#wsvn');n.focus();n.select();$('#wsvk').textContent='Type a name and press Enter to save.';return}
@@ -2849,7 +2859,7 @@ const CFS={scanner:{n:'Scanner on /admin',method:'GET',url:'https://www.example.
  login:{n:'Login POST',method:'POST',url:'https://www.example.com/api/login',hdr:'User-Agent: Mozilla/5.0\nContent-Type: application/json\nX-Forwarded-For: 203.0.113.50',ip:'203.0.113.50',body:'{"user":"admin","pass":"x"}'},
  traversal:{n:'Path traversal',method:'GET',url:'http://www.example.com/download?file=..%2F..%2Fetc%2Fpasswd',hdr:'User-Agent: python-requests/2.31',ip:'192.0.2.44',body:''}};
 let CF=CFDEF(),cfT;
-const cfSave=()=>{try{localStorage.setItem(CFKEY,JSON.stringify(CF))}catch(e){}};
+const cfSave=()=>{if(noSave)return;try{localStorage.setItem(CFKEY,JSON.stringify(CF))}catch(e){}};
 const CFIDS={rule:'#cfrule',method:'#cfmeth',url:'#cfurl',hdr:'#cfhdr',ip:'#cfip',body:'#cfbody'};
 function cfRun(){clearTimeout(cfT);const r=cfEval(CF.rule,CF),vh=$('#cfvh'),dot=$('#cfdot');let s='',sm=r.err?'':r.v?'The rule expression is true for this request, so its action would run.':'The rule expression is false for this request, so it would not run.';
  const w=r.warn.filter(x=>x.k==='warn'),inf=r.warn.filter(x=>x.k!=='warn');
@@ -2877,15 +2887,90 @@ function startCF(d){if(d&&typeof d==='object'){const f=CFDEF();for(const k in f)
  $('#cfsamp').addEventListener('click',e=>{const b=e.target.closest('[data-cs]');if(!b)return;const s=CFS[b.dataset.cs];for(const k in CFIDS)if(k!=='rule')CF[k]=s[k];cfFill();cfSave();cfRun()});
  $('#cfex').addEventListener('click',()=>{CF.rule=CFDEF().rule;cfFill();cfSave();cfRun()});$('#cfsend').addEventListener('click',cfProbe);cfRun()}
 
+/* ================= shareable links: state in the URL fragment, no server ================= */
+const SH_MAX=65536,SH_URL=88000;
+const shS=(v,n)=>{if(typeof v!=='string'||v.length>n)throw 0;return v};
+const shB=v=>{if(typeof v!=='boolean')throw 0;return v};
+const shN=(v,a,b)=>{if(!Number.isInteger(v)||v<a||v>b)throw 0;return v};
+const shA=(v,n)=>{if(!Array.isArray(v)||v.length>n)throw 0;return v};
+const shO=v=>{if(!v||typeof v!=='object'||Array.isArray(v))throw 0;return v};
+const shIn=(v,t)=>{if(typeof v!=='string'||!Object.prototype.hasOwnProperty.call(t,v))throw 0;return v};
+const shLn=(v,n)=>{shS(v,60000);if((v.match(/\n/g)||[]).length>n)throw 0;return v};
+function shShape(v,d){if(d>6)throw 0;if(typeof v==='string'){if(v.length>SH_MAX)throw 0}
+ else if(Array.isArray(v)){if(v.length>200)throw 0;v.forEach(x=>shShape(x,d+1))}
+ else if(v&&typeof v==='object'){const k=Object.keys(v);if(k.length>100||k.includes('__proto__'))throw 0;k.forEach(x=>shShape(v[x],d+1))}}
+const shWB=o=>{o=shO(o);const r={};
+ if('src'in o)r.src=shS(o.src,8000);
+ if('fl'in o){r.fl=shS(o.fl,4);if(!/^[imsu]*$/.test(r.fl))throw 0}
+ if('val'in o)r.val=shIn(o.val,VAL);
+ if('text'in o)r.text=shS(o.text,60000);
+ for(const k of['yes','no'])if(k in o)r[k]=shLn(o[k],1000);
+ return r};
+const shCF=o=>{o=shO(o);const r={};
+ if('rule'in o)r.rule=shS(o.rule,8000);
+ if('method'in o){r.method=shS(o.method,12);if(!/^[A-Za-z]+$/.test(r.method))throw 0}
+ if('url'in o)r.url=shS(o.url,4000);
+ if('hdr'in o)r.hdr=shLn(o.hdr,100);
+ if('ip'in o)r.ip=shS(o.ip,64);
+ if('body'in o)r.body=shS(o.body,20000);
+ return r};
+const shPol=o=>{o=shO(o);const r={s:{}},s=r.s;
+ if('text'in o)s.text=shS(o.text,60000);
+ if('act'in o){s.act=shS(o.act,20);if(![...$('#act').options].some(x=>x.value===s.act))throw 0}
+ if('mask'in o)s.mask=shB(o.mask);if('uniq'in o)s.uniq=shB(o.uniq);
+ if('win'in o)s.win=shN(o.win,10,300);
+ if('det'in o){s.det={};const dt=shO(o.det);for(const x of DET)if(x.id in dt){const c=shO(dt[x.id]);
+  s.det[x.id]={on:true,min:shN(c.min,1,100000),kw:shB(c.kw),words:shS(c.words,2000),allow:shS(c.allow==null?'':c.allow,4000)}}}
+ if('customs'in o)s.customs=shA(o.customs,30).map(c=>{c=shO(c);return{name:shS(c.name,120),re:shS(c.re,8000),i:shB(c.i),kw:shB(c.kw),words:shS(c.words,2000),min:shN(c.min,1,100000),val:shIn(c.val,VAL)}});
+ if('z'in o){const z=shO(o.z);r.z={expr:shS(z.expr,2000),dicts:shA(z.dicts,10).map(d=>{d=shO(d);if(d.mode!==ZANY&&d.mode!==ZWITH)throw 0;
+  return{name:shS(d.name,120),mode:d.mode,prox:shN(d.prox,0,1000000),pats:shA(d.pats,50).map(p=>({re:shS(shO(p).re,4000),u:shB(p.u)})),phr:shA(d.phr,50).map(p=>({t:shS(shO(p).t,1000),u:shB(p.u)}))}})}}
+ if('p'in o){const p=shO(o.p);r.p={name:shS(p.name,120),prox:shN(p.prox,1,100000),re:shS(p.re,8000),val:shIn(p.val,PVAL),n:shN(p.n,1,100000),lvl:shIn(p.lvl,PCONF),
+  sup:shA(p.sup,20).map(x=>{x=shO(x);if(x.k!=='kw'&&x.k!=='re')throw 0;return{k:x.k,v:shS(x.v,2000),min:shN(x.min,1,100000)}}),
+  pat:shA(p.pat,10).map(x=>{x=shO(x);return{c:shIn(x.c,PCONF),req:shS(x.req,100),any:shS(x.any,100),amin:shN(x.amin,0,100000),amax:x.amax===''?'':shN(x.amax,0,100000)}})}}
+ return r};
+const SHV={workbench:{chk:shWB,get:()=>({src:WB.src,fl:WB.fl,val:WB.val,text:WB.text,yes:WB.yes,no:WB.no}),
+  put:r=>{Object.assign(WB,WDEF(),r);wSync()}},
+ cloudflare:{chk:shCF,get:()=>({rule:CF.rule,method:CF.method,url:CF.url,hdr:CF.hdr,ip:CF.ip,body:CF.body}),
+  put:r=>{Object.assign(CF,CFDEF(),r);cfFill();cfRun()}},
+ policy:{chk:shPol,get:()=>({text:S.text,act:S.act,mask:S.mask,uniq:S.uniq,win:S.win,
+   det:Object.fromEntries(DET.filter(x=>S.det[x.id].on).map(x=>{const c=S.det[x.id];return[x.id,{min:c.min,kw:c.kw,words:c.words,allow:c.allow||''}]})),
+   customs:S.customs.map(c=>({name:c.name,re:c.re,i:c.i,kw:c.kw,words:c.words,min:c.min,val:c.val})),z:ZS,p:PS}),
+  put:r=>{S=DEF();merge(r.s);if('text'in r.s)S.preset='';ZS={dicts:[zNew(1)],expr:'D1.S > 0'};PS=pNew();zFrom(r.z);pFrom(r.p);sync();zBuild();pBuild();draw()}}};
+const b64e=u=>{let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
+const b64d=t=>{const s=atob(t.replace(/-/g,'+').replace(/_/g,'/')),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u};
+async function shPipe(u,Ctor,max){const rd=new Blob([u]).stream().pipeThrough(new Ctor('deflate-raw')).getReader(),o=[];let n=0;
+ for(;;){const{done,value}=await rd.read();if(done)break;n+=value.length;if(n>max){rd.cancel();throw 0}o.push(value)}
+ const r=new Uint8Array(n);let p=0;for(const c of o){r.set(c,p);p+=c.length}return r}
+/* 'z' = deflate-raw, 'u' = plain (browsers without CompressionStream). Decoded size is capped while inflating, so a small link cannot expand into a huge payload. */
+async function shEnc(o){const u=new TextEncoder().encode(JSON.stringify(o));if(u.length>SH_MAX)throw 0;let t;
+ if(typeof CompressionStream==='function')try{t='z'+b64e(await shPipe(u,CompressionStream,SH_MAX*2))}catch(e){}
+ t=t||'u'+b64e(u);if(t.length>SH_URL)throw 0;return t}
+async function shDec(t){if(t.length<2||t.length>SH_URL)throw 0;const u=b64d(t.slice(1));let b;
+ if(t[0]==='z'){if(typeof DecompressionStream!=='function')throw 0;b=await shPipe(u,DecompressionStream,SH_MAX)}else if(t[0]==='u'&&u.length<=SH_MAX)b=u;else throw 0;
+ const o=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(b));shShape(o,0);return o}
+function shBanner(msg,bad){$('#shbt').textContent=msg;$('#shbn').hidden=false;$('#shbn').dataset.bad=bad?'1':''}
+let shSeen='';
+async function shApply(){const m=/^#(workbench|policy|cloudflare)\/s=([A-Za-z0-9_-]*)$/.exec(location.hash);if(!m||location.hash===shSeen)return;shSeen=location.hash;
+ try{const v=SHV[m[1]],r=v.chk(await shDec(m[2]));noSave=true;v.put(r);shBanner('Loaded from a shared link')}
+ catch(e){noSave=false;shBanner('This shared link could not be read',true)}}
+function shStart(){
+ $('#shbx').addEventListener('click',()=>{$('#shbn').hidden=true});
+ $$('.shr').forEach(b=>b.addEventListener('click',async()=>{const st=b.nextElementSibling,say=x=>{st.textContent=x;setTimeout(()=>{st.textContent=''},2500)};
+  let url;try{url=document.URL.split('#')[0]+'#'+b.dataset.sh+'/s='+await shEnc(SHV[b.dataset.sh].get())}catch(e){say('Too much data to share (limit 64 KB)');return}
+  const lab=b.textContent;await copy(b,url,lab);say(b.textContent==='Copied'?'Link copied':'Copy blocked here')}));
+ /* the first edit of a shared view makes it the user's own state again, saved as usual */
+ for(const t of['input','change','click'])document.addEventListener(t,e=>{if(noSave&&e.target.closest&&e.target.closest('[data-view]')&&!e.target.closest('.shr'))noSave=false},true);
+ addEventListener('hashchange',shApply);shApply()}
+
 /* ================= views ================= */
 const VIEWS=['workbench','learn','policy','cloudflare'];
-function route(){const h=(location.hash||'').slice(1);const v=VIEWS.includes(h)?h:h==='debugger'?'learn':'workbench';
+function route(){const h=(location.hash||'').slice(1).split('/')[0];const v=VIEWS.includes(h)?h:h==='debugger'?'learn':'workbench';
  $$('[data-view]').forEach(x=>x.hidden=x.id!=='v-'+v);
  VIEWS.forEach(n=>{const a=$('#nv-'+n);if(n===v)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
  if(v==='policy'){size();draw()}if(v==='workbench'){wSize();wpf.fit()}if(v==='learn'){lpf.fit();dpf.fit()}}
 function boot(data){data=data&&typeof data==='object'?data:{};
  startPolicy(data.pol);startWB(data.wb);startLearn(data.ln);startCF(data.cf);vStart();slStart();
- addEventListener('hashchange',route);route()}
+ addEventListener('hashchange',route);route();shStart()}
 window.claude?.hot?.snapshot?.(()=>({pol:S,wb:WB,ln:LN,cf:CF}));
 window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data??{});
 

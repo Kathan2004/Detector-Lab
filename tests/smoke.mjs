@@ -2,6 +2,7 @@
 // Run: npm test   (set CHROMIUM_PATH to use an existing Chromium binary)
 import { chromium } from 'playwright';
 import { serve } from './serve.mjs';
+import { deflateRawSync } from 'node:zlib';
 
 const server = await serve();
 const BASE = `http://127.0.0.1:${server.address().port}/`;
@@ -356,6 +357,100 @@ await test('selectors slide by dragging', async p => {
   expect(await p.getAttribute('[data-lib=iban]', 'aria-current') === 'true', 'library drag failed');
   await drag(p, '#nv-workbench', '#nv-policy');
   expect(await p.evaluate(() => location.hash) === '#policy', 'nav drag failed');
+});
+
+
+// ---- shareable links ----
+const b64u = b => Buffer.from(b).toString('base64url');
+async function shareLink(p, sel) {
+  await p.evaluate(() => { Object.defineProperty(navigator, 'clipboard', { value: { writeText: async t => { window.__c = t; } }, configurable: true }); });
+  await p.click(sel);
+  await p.waitForFunction(s => document.querySelector(s).nextElementSibling.textContent === 'Link copied', sel);
+  return p.evaluate(() => window.__c);
+}
+async function openShared(link) {
+  const q = await page(); await q.goto(link); await q.waitForTimeout(900); return q;
+}
+const bannerText = q => q.textContent('#shbn');
+const stored = (q, k) => q.evaluate(k => localStorage.getItem(k), k);
+
+await test('share link round-trips the workbench without touching saved state', async p => {
+  await p.goto(BASE); await p.waitForTimeout(800);
+  await p.fill('#wpat', '\\bAB\\d{3}\\b'); await p.check('#wf-i');
+  await p.fill('#wtext', 'ref AB123 and ab456'); await p.click('#wt-t'); await p.fill('#wyes', 'AB123\nab456'); await p.fill('#wno', 'AB12');
+  await p.waitForTimeout(500);
+  const link = await shareLink(p, '[data-sh=workbench]');
+  expect(/#workbench\/s=[zu][A-Za-z0-9_-]+$/.test(link), 'link shape: ' + link.slice(0, 60));
+  const q = await openShared(link);
+  try {
+    expect(await q.inputValue('#wpat') === '\\bAB\\d{3}\\b' && await q.isChecked('#wf-i'), 'pattern or flag not restored');
+    expect(await q.inputValue('#wtext') === 'ref AB123 and ab456' && await q.inputValue('#wyes') === 'AB123\nab456' && await q.inputValue('#wno') === 'AB12', 'text or lists not restored');
+    expect(/Loaded from a shared link/.test(await bannerText(q)) && await q.isVisible('#shbn'), 'banner missing');
+    expect(await stored(q, 'dlp-lab-wb-v1') === null, 'shared state was saved without an edit');
+    await q.click('#wt-t'); await q.fill('#wno', 'AB1'); await q.waitForTimeout(500);
+    expect(await stored(q, 'dlp-lab-wb-v1') !== null, 'edit after a shared link did not save');
+    await q.click('#shbx'); expect(!await q.isVisible('#shbn'), 'banner did not dismiss');
+    expect(q.errors.length === 0, 'errors: ' + q.errors.join('|'));
+  } finally { await q.context().close(); }
+});
+
+await test('share link round-trips the Cloudflare rule and sample request', async p => {
+  await p.goto(BASE + '#cloudflare'); await p.waitForTimeout(600);
+  await p.fill('#cfrule', 'http.host eq "shared.example.org"'); await p.fill('#cfurl', 'https://shared.example.org/x?y=1'); await p.fill('#cfip', '192.0.2.77');
+  await p.waitForTimeout(400);
+  const link = await shareLink(p, '[data-sh=cloudflare]');
+  expect(link.includes('#cloudflare/s='), 'link shape');
+  const q = await openShared(link);
+  try {
+    expect(await q.inputValue('#cfrule') === 'http.host eq "shared.example.org"' && await q.inputValue('#cfurl') === 'https://shared.example.org/x?y=1' && await q.inputValue('#cfip') === '192.0.2.77', 'fields not restored');
+    expect(await q.textContent('#cfvh') === 'MATCH', 'rule did not evaluate on the shared request');
+    expect(/Loaded from a shared link/.test(await bannerText(q)), 'banner missing');
+    expect(await stored(q, 'dlp-lab-cf-v1') === null, 'shared state was saved without an edit');
+    expect(await q.evaluate(() => location.hash.startsWith('#cloudflare/')) && await q.isVisible('#v-cloudflare'), 'routing broke on the share fragment');
+  } finally { await q.context().close(); }
+});
+
+await test('share link round-trips the policy simulator with a temporary custom detector and the Zscaler and Purview panels', async p => {
+  await p.goto(BASE + '#policy'); await p.waitForTimeout(800);
+  await add(p, 'b:card', 'n');
+  await p.fill('#doc', 'order 4111 1111 1111 1111 and QQ-777'); await p.fill('#d-c1 [data-k=re]', 'QQ-\\d{3}'); await p.fill('#d-c1 [data-k=name]', 'Shared custom');
+  await p.fill('#zex', 'D1.S > 4'); await p.fill('#pvb [data-pk=name]', 'Shared entity');
+  await p.waitForTimeout(500);
+  const link = await shareLink(p, '[data-sh=policy]');
+  const q = await openShared(link);
+  try {
+    expect(await q.inputValue('#doc') === 'order 4111 1111 1111 1111 and QQ-777', 'text not restored');
+    expect(await q.locator('#d-card').count() === 1 && await q.locator('[data-c]').count() === 1, 'detectors not restored');
+    expect(await q.inputValue('#d-c1 [data-k=name]') === 'Shared custom' && await q.inputValue('#d-c1 [data-k=re]') === 'QQ-\\d{3}', 'custom detector not restored');
+    expect(await q.inputValue('#zex') === 'D1.S > 4' && await q.inputValue('#pvb [data-pk=name]') === 'Shared entity', 'Zscaler or Purview state not restored');
+    expect(/Loaded from a shared link/.test(await bannerText(q)), 'banner missing');
+    for (const k of ['dlp-detector-lab-v1', 'dlp-detector-lab-zia-v1', 'dlp-detector-lab-purview-v1']) expect(await stored(q, k) === null, k + ' was saved without an edit');
+  } finally { await q.context().close(); }
+});
+
+await test('tampered, garbage and oversized links are refused and the page still works', async p => {
+  const bad = {
+    garbage: 'zAAAA', tampered: 'u' + b64u('{"src":'), notjson: 'u' + b64u('hello'), badtype: 'u' + b64u(JSON.stringify({ src: 42 })),
+    badflags: 'u' + b64u(JSON.stringify({ fl: 'x' })), badval: 'u' + b64u(JSON.stringify({ val: 'constructor' })),
+    toolong: 'u' + b64u(JSON.stringify({ src: 'a'.repeat(70000) })),
+    bomb: 'z' + b64u(deflateRawSync(JSON.stringify({ text: 'a'.repeat(5_000_000) }))),
+  };
+  for (const [k, v] of Object.entries(bad)) {
+    await p.goto('about:blank'); await p.goto(BASE + '#workbench/s=' + v); await p.waitForTimeout(500);
+    expect(/This shared link could not be read/.test(await bannerText(p)), k + ': no error shown');
+    await p.fill('#wpat', '\\d+'); await p.fill('#wtext', 'a 12'); await p.waitForTimeout(300);
+    expect(/12/.test(await p.textContent('#wrows')) && await stored(p, 'dlp-lab-wb-v1') !== undefined, k + ': page stopped working');
+  }
+  await p.goto(BASE + '#workbench'); await p.waitForTimeout(500);
+  await p.fill('#wtext', 'x'.repeat(70000)); await p.click('[data-sh=workbench]');
+  await p.waitForFunction(() => /Too much data/.test(document.querySelector('[data-sh=workbench]').nextElementSibling.textContent));
+});
+
+await test('plain hash routes still work', async p => {
+  for (const v of ['policy', 'cloudflare', 'learn', 'workbench']) {
+    await p.goto('about:blank'); await p.goto(BASE + '#' + v); await p.waitForTimeout(300);
+    expect(await p.isVisible('#v-' + v), '#' + v + ' did not open');
+  }
 });
 
 await browser.close(); server.close();

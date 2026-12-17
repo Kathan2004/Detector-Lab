@@ -47,6 +47,7 @@ Detector Lab answers all of those before the rule ships, and before the false po
 | **Diagram and explanation** | Live railroad diagram and plain-English breakdown, linked to the pattern |
 | **Code export** | Ready-to-run snippets for JavaScript, Python, Java, Go, C# and grep, with flags translated |
 | **Redact** | Replace or mask matches, optionally only those that pass the checksum |
+| **Share link** | Workbench, Cloudflare rules and policy simulator state is encoded in the URL fragment (no server; the data lives in the link, so do not share real sensitive data) |
 
 ![Backtracking](docs/images/backtracking.webp)
 
