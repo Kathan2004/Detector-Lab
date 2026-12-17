@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Detector Lab: break your DLP regex before production does</title>
-<meta name="description" content="Write, debug and stress-test DLP detection regexes in the browser: checksums (Luhn, Verhoeff, GSTIN, IBAN), catastrophic backtracking checks, six-engine portability, and a policy simulator. Nothing leaves the page.">
+<meta name="description" content="Write, debug and stress-test DLP detection regexes in the browser: checksums (Luhn, Verhoeff, GSTIN, IBAN), catastrophic backtracking checks, six-engine portability, and a policy simulator. Nothing leaves the page unless you press Send to my site in the Cloudflare tab.">
 <meta name="theme-color" content="#000000">
 <meta property="og:title" content="/d/ Detector Lab">
 <meta property="og:description" content="A regex workbench, step-through debugger and DLP policy simulator that runs entirely in your browser.">
@@ -670,7 +670,7 @@ nav.views{height:40px;width:100%}
 <a href="#policy" id="nv-policy">Policy simulator</a>
 <a href="#cloudflare" id="nv-cloudflare">Cloudflare rules</a>
 </nav>
-<span class="priv">Runs in this browser. Nothing is sent anywhere.</span>
+<span class="priv">Runs in this browser. Nothing is sent anywhere, except when you press Send to my site in the Cloudflare tab.</span>
 <a class="kb" id="srclink" href="https://github.com/Kathan2004/Detector-Lab" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;text-decoration:none">Source</a>
 <button class="kb" id="kbtn" title="Keyboard shortcuts (press ?)">Shortcuts</button>
 </header>
@@ -1004,7 +1004,7 @@ nav.views{height:40px;width:100%}
 <section class="pnl">
 <div class="pth"><h2>Rule expression</h2><button class="btn" id="cfex">Reset to example</button></div>
 <textarea class="cfa" id="cfrule" rows="6" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Cloudflare rule expression"></textarea>
-<p class="foot">Cloudflare Rules language: fields, eq ne lt le gt ge contains matches in wildcard, lower() upper() url_decode() len() starts_with() ends_with() any() all(), and or not xor. Runs here only; nothing is sent to Cloudflare.</p>
+<p class="foot">Cloudflare Rules language: fields, eq ne lt le gt ge contains matches in wildcard, lower() upper() url_decode() len() starts_with() ends_with() any() all(), and or not xor. The emulator runs here only. Nothing is sent unless you press Send to my site below.</p>
 </section>
 <section class="pnl">
 <div class="pth"><h2>Sample request</h2>
@@ -1026,6 +1026,19 @@ nav.views{height:40px;width:100%}
 <section class="pnl">
 <div class="pth"><h2>Field values from the sample request</h2></div>
 <div class="scroll"><table class="stack"><thead><tr><th>Field</th><th>Value</th></tr></thead><tbody id="cfrows"></tbody></table></div>
+</section>
+<section class="pnl" id="cfprobe">
+<div class="pth"><h2>Send a real request</h2><button class="btn" id="cfsend">Send to my site</button></div>
+<p class="k">Sends the sample request above (method, URL, headers, body) from this site's server function to the target, then shows only the status and Cloudflare headers. The response body is never returned. Only https on port 443 hostnames, rate limited. Test only sites you own or are allowed to test.</p>
+<p class="k" id="cfpmsg" role="status" aria-live="polite" hidden></p>
+<div class="scroll"><table class="stack" id="cfptab" hidden><tbody>
+<tr><th>Verdict</th><td><span class="pill" id="cfpv"></span></td></tr>
+<tr><th>Status</th><td class="v" id="cfps"></td></tr>
+<tr><th>cf-ray</th><td class="v" id="cfpr"></td></tr>
+<tr><th>cf-mitigated</th><td class="v" id="cfpm"></td></tr>
+<tr><th>server</th><td class="v" id="cfpsv"></td></tr>
+<tr><th>Time</th><td class="v" id="cfpt"></td></tr>
+</tbody></table></div>
 </section>
 </main>
 </div>
@@ -2447,7 +2460,7 @@ function slStart(){$$('nav.views,.seg,.tabs,#wlib,#llist').forEach(slMount);if(d
  const se=()=>{sx=null};st.addEventListener('pointerup',se);st.addEventListener('pointercancel',se)}
 
 /* ================= Cloudflare rules emulator ================= */
-/* A recursive descent parser and evaluator for the Rules language (WAF custom rule expressions). It runs here only: no network, no Cloudflare account. */
+/* A recursive descent parser and evaluator for the Rules language (WAF custom rule expressions). It runs here only: no Cloudflare account. The emulator makes no network calls; only the Send to my site button does (cfProbe). */
 const CFFLD={'http.host':'s','http.request.method':'s','http.request.uri':'s','http.request.uri.path':'s','http.request.uri.query':'s','http.request.full_uri':'s','http.user_agent':'s','http.referer':'s','http.cookie':'s','http.request.body.raw':'s','ip.src':'ip','ssl':'b','http.request.headers':'map','http.request.uri.args':'map','http.request.headers.names':'a','http.request.headers.values':'a','http.request.uri.args.names':'a'};
 const CFFN={lower:[1,1],upper:[1,1],url_decode:[1,1],len:[1,1],starts_with:[2,2],ends_with:[2,2],any:[1,1],all:[1,1]};
 const CFCMP=['eq','ne','lt','le','gt','ge','contains','matches','in','wildcard'];
@@ -2609,12 +2622,20 @@ function cfRun(){clearTimeout(cfT);const r=cfEval(CF.rule,CF),vh=$('#cfvh'),dot=
  $('#cfrows').innerHTML=Object.keys(CFFLD).map(k=>'<tr><td><code>'+k+'</code></td><td class="v">'+esc(typeof fm[k]==='object'&&!Array.isArray(fm[k])?JSON.stringify(fm[k]):cfFmt(fm[k]))+'</td></tr>').join('');
  $('#cftr').innerHTML=(r.trace||[]).map(e=>'<tr><td class="v" style="padding-left:'+(e.d*18)+'px" title="'+esc(e.x)+'">'+esc(e.x.length>110?e.x.slice(0,110)+'...':e.x)+'</td><td><span class="pill '+(e.v?'g':'')+'"><b>'+(e.v===null?'-':e.v)+'</b></span></td><td>'+esc(e.note)+'</td></tr>').join('')||'<tr><td colspan="3" class="empty">'+(r.err?'Nothing was evaluated: fix the error above.':'')+'</td></tr>'}
 function cfFill(){for(const k in CFIDS)$(CFIDS[k]).value=CF[k]}
+function cfProbe(){const b=$('#cfsend'),m=$('#cfpmsg'),t=$('#cfptab'),say=x=>{m.textContent=x;m.hidden=!x},off='Live probe is not enabled on this deployment. Run it locally: npm run probe:local';
+ const headers={};CF.hdr.split('\n').forEach(l=>{const k=l.indexOf(':');if(k>0)headers[l.slice(0,k).trim()]=l.slice(k+1).trim()});
+ b.disabled=true;t.hidden=true;say('Sending...');
+ fetch('/.netlify/functions/probe',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({url:CF.url,method:CF.method,headers,body:CF.body})})
+  .then(async r=>{if(r.status===404)return say(off);const d=await r.json().catch(()=>null);if(!d)return say(off);if(d.error)return say('Probe refused: '+d.error);
+   say('');t.hidden=false;const v=$('#cfpv');v.textContent=d.verdict;v.className='pill '+(d.verdict==='blocked-by-cloudflare'||d.verdict==='passed'?'g':'');
+   $('#cfps').textContent=d.status;$('#cfpr').textContent=d.cfRay||'-';$('#cfpm').textContent=d.cfMitigated||'-';$('#cfpsv').textContent=d.server||'-';$('#cfpt').textContent=d.ms+' ms'})
+  .catch(()=>say(off)).finally(()=>{b.disabled=false})}
 function startCF(d){if(d&&typeof d==='object'){const f=CFDEF();for(const k in f)if(typeof d[k]===typeof f[k])CF[k]=d[k]}
  try{const o=JSON.parse(localStorage.getItem(CFKEY)||'null');if(o&&typeof o==='object'){const f=CFDEF();for(const k in f)if(typeof o[k]===typeof f[k])CF[k]=o[k]}}catch(e){}
  $('#cfsamp').innerHTML=Object.keys(CFS).map(k=>'<button data-cs="'+k+'">'+CFS[k].n+'</button>').join('');
  cfFill();for(const k in CFIDS)$(CFIDS[k]).addEventListener('input',e=>{CF[k]=e.target.value;cfSave();clearTimeout(cfT);cfT=setTimeout(cfRun,120)});
  $('#cfsamp').addEventListener('click',e=>{const b=e.target.closest('[data-cs]');if(!b)return;const s=CFS[b.dataset.cs];for(const k in CFIDS)if(k!=='rule')CF[k]=s[k];cfFill();cfSave();cfRun()});
- $('#cfex').addEventListener('click',()=>{CF.rule=CFDEF().rule;cfFill();cfSave();cfRun()});cfRun()}
+ $('#cfex').addEventListener('click',()=>{CF.rule=CFDEF().rule;cfFill();cfSave();cfRun()});$('#cfsend').addEventListener('click',cfProbe);cfRun()}
 
 /* ================= views ================= */
 const VIEWS=['workbench','learn','policy','cloudflare'];

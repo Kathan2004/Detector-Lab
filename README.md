@@ -56,7 +56,7 @@ Ten lessons from exact text to checksums, plus a **step-through debugger** that 
 ![Step-through](docs/images/step-through.webp)
 
 ### Cloudflare rules
-Paste a Cloudflare WAF custom rule expression and a sample request to see whether it matches and why: field values, a true/false trace for every sub-expression, error positions, and warnings for `matches` patterns the Rust regex engine would reject. Fully offline.
+Paste a Cloudflare WAF custom rule expression and a sample request to see whether it matches and why: field values, a true/false trace for every sub-expression, error positions, and warnings for `matches` patterns the Rust regex engine would reject. The emulator is offline; the optional Send a real request panel is described under Live checks.
 
 ### Policy simulator
 Paste text or **drop a file** and see what a full DLP rule would count, filter or block: 11 built-in detectors (cards, Aadhaar, PAN, GSTIN, IFSC, Indian mobile, email, SSN, cloud keys, JWTs, private keys), thresholds, keyword proximity, unique counting, allowed internal domains, your own detector, redacted copy, CSV export and a neutral policy JSON you can map to your DLP product.
@@ -90,12 +90,12 @@ flowchart LR
         H["Static index.html<br/>+ security headers"]
     end
     H -- "HTTPS only, HSTS preload" --> MAIN
-    MAIN -. "connect-src 'none'<br/>no fetch, XHR, WebSocket, beacon" .-x NET(("Internet"))
+    MAIN -. "connect-src 'self'<br/>one fetch, to this site's own probe function" .-x NET(("Internet"))
 ```
 
 | Control | How it is enforced |
 |---|---|
-| No data exfiltration | CSP `connect-src 'none'` and `form-action 'none'`; the build fails if `fetch`, XHR, WebSocket or `sendBeacon` appear in the code |
+| No data exfiltration | CSP `connect-src 'self'` and `form-action 'none'`; nothing is sent except when you press "Send to my site", and then only to this site's own function; the build fails on any `fetch`, XHR, WebSocket or `sendBeacon` other than that one call |
 | No third-party code | `default-src 'none'`; the build fails on any remote script, stylesheet, font or image |
 | Script integrity | `script-src` allows only the page's own inline scripts, pinned by SHA-256 hashes computed at build time |
 | ReDoS containment | User patterns run in a Web Worker that is terminated on a time limit; if the host blocks workers, a structural check refuses patterns with nested repetition instead of risking a freeze |
@@ -107,7 +107,13 @@ flowchart LR
 
 Full threat model: [docs/architecture.md](docs/architecture.md).
 
-## Live checks (CLI)
+## Live checks
+
+### Send a real request (site)
+
+In the Cloudflare rules tab, "Send a real request" posts the sample request to this site's own function (`/.netlify/functions/probe`), which sends it to your target and returns only status, verdict, cf-ray, cf-mitigated, server and time. The response body is never returned; only https on port 443 hostnames, rate limited. Test only sites you own or are allowed to test. The function is off unless `PROBE_ENABLED=1`; without it the page says so and the emulator keeps working. Locally: `npm run build && npm run probe:local`, then open http://localhost:8788/ (serves the page and the function on one origin). Nothing else in the page makes network calls.
+
+### CLI
 
 A browser page cannot read another site's response, so real checks run from a small Node 22 script with no dependencies. It sends a request from your machine and asks your own Cloudflare zone or Zscaler tenant what happened. Use synthetic test values only.
 

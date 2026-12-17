@@ -34,7 +34,7 @@ flowchart TB
 | Netlify to browser | The static page and its headers | TLS, HSTS preload, hash-pinned CSP; the deployed page can only run the scripts that were built |
 | User input to DOM | Pasted text, file contents, patterns, saved patterns from localStorage | Every value is HTML-escaped before it is rendered; text editors use a transparent overlay, never `innerHTML` of raw input |
 | Main thread to worker | User regex and text | Worker has no DOM and no storage access; it is terminated on timeout and recreated |
-| Browser to network | Nothing | `connect-src 'none'`, `form-action 'none'`, no network APIs in code (enforced at build) |
+| Browser to network | Only on button press: one fetch to this site's own probe function | `connect-src 'self'`, `form-action 'none'`, one allowed fetch call, no other network APIs in code (enforced at build) |
 
 ## Threats (STRIDE)
 

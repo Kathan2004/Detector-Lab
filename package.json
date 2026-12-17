@@ -16,7 +16,7 @@
     "build": "node scripts/build.mjs",
     "serve": "node tests/serve.mjs",
     "test": "node scripts/build.mjs && node tests/smoke.mjs",
-    "test:probe": "node --test tests/probe.test.mjs",
+    "test:probe": "node --test tests/*.test.mjs",
     "probe:local": "node netlify/run-local.mjs",
     "live-check": "node cli/live-check.mjs"
   },

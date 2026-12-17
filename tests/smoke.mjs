@@ -48,7 +48,7 @@ await test('security headers are served', async p => {
   const r = await p.goto(BASE);
   const h = r.headers();
   expect(/script-src 'sha256-/.test(h['content-security-policy'] || ''), 'CSP with script hashes missing');
-  expect(/connect-src 'none'/.test(h['content-security-policy']), 'connect-src must be none');
+  expect(/connect-src 'self'(;|$)/.test(h['content-security-policy']), "connect-src must be 'self'");
   for (const k of ['strict-transport-security', 'x-content-type-options', 'referrer-policy', 'permissions-policy', 'x-frame-options'])
     expect(h[k], `${k} missing`);
 });
@@ -125,6 +125,22 @@ await test('cloudflare rules: the example rule matches a scanner and not a visit
   expect(await p.innerText('#cfvh') === 'NO MATCH', 'visitor should not match, got ' + await p.innerText('#cfvh'));
   await p.click('[data-cs=internal]'); await p.waitForTimeout(300);
   expect(await p.innerText('#cfvh') === 'NO MATCH', 'internal IP should not match');
+});
+
+await test('cloudflare rules: Send to my site says not enabled when the function is absent', async p => {
+  await p.goto(BASE + '#cloudflare'); await p.waitForTimeout(400);
+  await p.click('#cfsend'); await p.waitForTimeout(500);
+  expect(/not enabled on this deployment/.test(await p.textContent('#cfpmsg')), 'not-enabled message missing');
+  expect(await p.isHidden('#cfptab'), 'result table should stay hidden');
+  p.errors = p.errors.filter(e => !/404/.test(e)); // the expected 404 is logged by the browser, a CSP violation would not match
+});
+
+await test('cloudflare rules: Send to my site renders a probe result', async p => {
+  await p.route('**/.netlify/functions/probe', r => r.fulfill({ status: 200, contentType: 'application/json',
+    body: JSON.stringify({ status: 403, verdict: 'blocked-by-cloudflare', cfRay: 'abc', cfMitigated: 'challenge', server: 'cloudflare', cloudflare: true, ms: 42 }) }));
+  await p.goto(BASE + '#cloudflare'); await p.waitForTimeout(400);
+  await p.click('#cfsend'); await p.waitForSelector('#cfptab:not([hidden])');
+  expect(await p.textContent('#cfpv') === 'blocked-by-cloudflare' && await p.textContent('#cfps') === '403' && await p.textContent('#cfpr') === 'abc', 'result not rendered');
 });
 
 await test('cloudflare rules: a look-ahead pattern is flagged as rejected by the Rust regex engine', async p => {

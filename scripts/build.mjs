@@ -4,8 +4,8 @@
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 
-const SRC = 'src/index.html';
-const OUT = 'dist';
+const SRC = process.env.BUILD_SRC || 'src/index.html';
+const OUT = process.env.BUILD_OUT || 'dist';
 const html = readFileSync(SRC, 'utf8');
 
 // Guard: the app must stay self-contained. No remote scripts, styles, fonts or fetches.
@@ -15,8 +15,14 @@ if (allowedLinks.length) {
   console.error('Remote resource found, the app must not load anything from the network:\n' + allowedLinks.join('\n'));
   process.exit(1);
 }
-if (/\bfetch\(|XMLHttpRequest|navigator\.sendBeacon|new WebSocket/.test(html)) {
-  console.error('Network API found in the app. The lab promises that nothing leaves the browser.');
+// The only allowed network call: one fetch to this site's own probe function (the "Send to my site" button).
+const PROBE_CALL = "fetch('/.netlify/functions/probe'";
+if (html.split(PROBE_CALL).length > 2) {
+  console.error('More than one call to the probe function. Only a single fetch is allowed.');
+  process.exit(1);
+}
+if (/\bfetch\(|XMLHttpRequest|navigator\.sendBeacon|new WebSocket/.test(html.replace(PROBE_CALL, ''))) {
+  console.error('Network API found in the app. The only allowed call is the one fetch to /.netlify/functions/probe.');
   process.exit(1);
 }
 
@@ -30,7 +36,7 @@ const csp = [
   "style-src 'unsafe-inline'",      // style attributes are written by the app's own renderer
   "img-src data:",                  // favicon and the grain texture are inline SVG
   "worker-src blob: data:",         // regex runs in a worker so a hostile pattern cannot freeze the page
-  "connect-src 'none'",             // the page cannot send anything anywhere
+  "connect-src 'self'",             // only this site's own probe function (the one allowed fetch, see guard above)
   "font-src 'none'",
   "object-src 'none'",
   "base-uri 'none'",
