@@ -5,6 +5,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- Workbench Engines tab: a "Works in product" table for Zscaler ZIA DLP, Cloudflare WAF and DLP, Microsoft Purview, Google Sensitive Data Protection, AWS WAF, Azure Front Door, Netskope, FortiGate, Palo Alto, ModSecurity/PCRE, Elastic, Splunk and Sentinel KQL. Each verdict (Works, Check, Rejected) lists the reasons with a source link; rules the vendor docs do not confirm are shown muted. Rules live in `docs/product-regex-matrix.md`.
 - Cloudflare rules tab: an in-browser emulator for WAF custom rule expressions (the Rules language). Enter a rule and a sample request (method, URL, headers, client IP, body) and see MATCH, NO MATCH or ERROR, the computed field values, and a trace of every sub-expression. Errors show the character position, and `matches` patterns are checked for syntax the Rust regex engine rejects (look-around, backreferences, possessive quantifiers, atomic groups). Runs offline; nothing is sent anywhere.
 
 ### Changed

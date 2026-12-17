@@ -192,6 +192,7 @@ td code{font-size:12.5px;background:var(--pan);padding:1px 5px;border-radius:4px
 .mx td,.mx th{text-align:center;padding:7px 6px;white-space:nowrap}
 .mx td:first-child,.mx th:first-child{text-align:left;white-space:normal;min-width:11em}
 .cell{display:inline-block;min-width:4.4em;padding:2px 8px;border-radius:5px;font-size:12px;font-weight:600}
+.pc td{vertical-align:top}.pc .pi{margin-bottom:3px}.pc .pi.unc{opacity:.6}.pc .pn{margin-top:4px}.ph{margin:18px 0 4px;font-size:15px}
 .cell.ok{color:var(--ok);background:var(--oks)}.cell.warn{background:var(--warns);color:var(--warn)}.cell.no{background:var(--reds);color:var(--red)}
 .notes{margin:12px 0 0;padding-left:18px;color:var(--mut);font-size:13px}
 .notes li{margin:3px 0}
@@ -778,6 +779,9 @@ nav.views{height:40px;width:100%}
 <p class="k" id="wenk"></p>
 <div class="scroll"><table class="mx"><thead><tr><th>Feature in this pattern</th><th>JavaScript</th><th>PCRE2</th><th>Python</th><th>Java</th><th>Go</th><th>.NET</th></tr></thead><tbody id="wen"></tbody></table></div>
 <ul class="notes" id="wenn"></ul>
+<h3 class="ph">Works in product</h3>
+<p class="k">Checked from the pattern text against limits and syntax the vendors document. Grey reasons are unconfirmed in the vendor docs, so test them.</p>
+<div class="scroll"><table class="mx pc"><thead><tr><th>Product</th><th>Verdict</th><th>Reasons and sources</th></tr></thead><tbody id="wprod"></tbody></table></div>
 </div>
 
 <div data-wp="b" role="tabpanel" hidden>
@@ -1162,6 +1166,104 @@ function engines(src,fl){const{f}=parse(src);const R=[];
  if(f.at)row('Atomic group or possessive quantifier',[['no','Not supported in JavaScript'],'ok','ok',['warn','Python 3.11 or later'],['no','Not supported in RE2'],'ok']);
  const verdict=ENG.map((_,i)=>{let w='ok';for(const r of R){const c=r.cells[i];const v=Array.isArray(c)?c[0]:c;if(v==='no')return'no';if(v==='warn')w='warn'}return w});
  return{R,verdict,accept:verdict.filter(v=>v!=='no').length}}
+
+/* ---------- product compatibility (rules from docs/product-regex-matrix.md) ---------- */
+function pFeat(src){const F={len:src.length,la:0,lb:0,br:0,at:0,unb:0,caps:0,nc:0,fl:0,ng:0,lazy:0,anc:0,up:0,gq:0,big:0,lit:0,dotG:0,starG:0,lw:0,lead:0};
+ const st=[];let prev=null,lastBig=false,i=0;const n=src.length;
+ const quant=()=>{const c=src[i];let q=null;
+  if(c==='*'||c==='+'||c==='?'){q={min:c==='+'?1:0,max:c==='?'?1:Infinity};i++}
+  else if(c==='{'){const m=/^\{(\d+)(?:(,)(\d*))?\}/.exec(src.slice(i));if(m){q={min:+m[1],max:m[2]?(m[3]===''?Infinity:+m[3]):+m[1]};i+=m[0].length}}
+  if(q){if(src[i]==='?'){F.lazy++;i++}else if(src[i]==='+'){F.at++;i++}}return q};
+ const atom=k=>{const q=quant();let big=false;
+  if(q){const unb=q.max===Infinity;if(unb)F.unb++;
+   if(k==='grp'&&unb)F.gq++;
+   if(st.length&&k==='dot'&&(unb||q.min<=1&&q.max>1))F.dotG++;
+   if(st.length&&unb&&k!=='grp')F.starG++;
+   if(k==='cls'&&unb&&lastBig)F.big++;
+   if(k==='cls'&&!unb&&q.max>16)big=true}
+  lastBig=big;prev=k};
+ while(i<n){const c=src[i];
+  if(c==='\\'){const d=src[i+1]||'';i+=2;
+   if(/[1-9]/.test(d)){F.br++;atom('ch')}
+   else if(d==='k'&&/[<{']/.test(src[i]||'')){F.br++;const e=src.indexOf({'<':'>','{':'}',"'":"'"}[src[i]],i+1);i=e<0?n:e+1;atom('ch')}
+   else if(d==='p'||d==='P'){F.up++;if(src[i]==='{'){const e=src.indexOf('}',i);i=e<0?n:e+1}else i++;atom('cls')}
+   else if('dwsDWS'.includes(d)&&d)atom('cls')
+   else if('bBAZzG'.includes(d)&&d){if(d==='b'&&src[i]==='{'){F.up++;const e=src.indexOf('}',i);i=e<0?n:e+1}lastBig=false;prev=null}
+   else{F.lit++;atom('ch')}}
+  else if(c==='['){let j=i+1;if(src[j]==='^')j++;if(src[j]===']')j++;
+   while(j<n&&src[j]!==']'){if(src[j]==='\\')j+=2;else if(src[j]==='['&&src[j+1]===':'){const e=src.indexOf(':]',j+2);j=e<0?n:e+2}else j++}
+   i=Math.min(j+1,n);atom('cls')}
+  else if(c==='('){let m;
+   if(src[i+1]==='?'){const r=src.slice(i+2);
+    if(/^[=!]/.test(r)){F.la++;st.push(1);i+=3}
+    else if(/^<[=!]/.test(r)){F.lb++;st.push(1);i+=4}
+    else if(r[0]==='>'){F.at++;st.push(1);i+=3}
+    else if(r[0]===':'){F.nc++;st.push(1);i+=3}
+    else if(r[0]==='#'){const e=src.indexOf(')',i);i=e<0?n:e+1}
+    else if(m=/^(?:P?<[A-Za-z_]\w*>|'[A-Za-z_]\w*')/.exec(r)){F.ng++;F.caps++;st.push(1);i+=2+m[0].length}
+    else if(m=/^P=\w+\)/.exec(r)){F.br++;i+=2+m[0].length;atom('ch')}
+    else if(m=/^[a-zA-Z-]+([:)])/.exec(r)){F.fl++;i+=2+m[0].length;if(m[1]===':')st.push(1);else{lastBig=false;prev=null}}
+    else{st.push(1);i+=2}
+    lastBig=false;prev=null}
+   else{F.caps++;st.push(1);i++;lastBig=false;prev=null}}
+  else if(c===')'){st.pop();i++;atom('grp')}
+  else if(c==='|'){i++;lastBig=false;prev=null}
+  else if(c==='^'||c==='$'){F.anc++;i++;lastBig=false;prev=null}
+  else if(c==='.'){i++;atom('dot')}
+  else{F.lit++;i++;atom('ch')}}
+ F.lw=/^(\.\*|\.\+|\.\{[01],\d*\}|\|)/.test(src)||/(?:^|[^\\])(\.\*|\.\+|\.\{[01],\d*\}|\|)$/.test(src)?1:0;
+ F.lead=src&&!/[A-Za-z0-9\\[(]/.test(src[0])?1:0;
+ return F}
+const PU={zs:'',cfv:'https://developers.cloudflare.com/ruleset-engine/rules-language/values/',cfd:'https://developers.cloudflare.com/cloudflare-one/data-loss-prevention/detection-entries/configure-detection-entries/',
+ pv:'https://learn.microsoft.com/en-us/purview/sit-create-a-custom-sensitive-information-type-in-scc-powershell',go:'https://docs.cloud.google.com/sensitive-data-protection/limits',gor:'https://docs.cloud.google.com/sensitive-data-protection/docs/creating-custom-infotypes-regex',
+ aws:'https://docs.aws.amazon.com/waf/latest/developerguide/waf-regex-pattern-support.html',awl:'https://docs.aws.amazon.com/waf/latest/developerguide/limits.html',afd:'https://learn.microsoft.com/en-us/azure/web-application-firewall/afds/waf-front-door-custom-rules',
+ ns:'https://docs.netskope.com/en/building-regular-expressions',ns2:'https://docs.netskope.com/en/dlp-entity',fg:'https://docs.fortinet.com/document/fortigate/7.6.5/administration-guide/338478/advanced-dlp-configurations',
+ pa:'https://docs.paloaltonetworks.com/pan-os/11-1/pan-os-web-interface-help/objects/objects-custom-objects/objects-custom-objects-data-patterns/syntax-for-regular-expression-data-patterns',
+ el:'https://www.elastic.co/docs/reference/query-languages/query-dsl/query-dsl-regexp-query',el2:'https://www.elastic.co/docs/reference/query-languages/query-dsl/regexp-syntax',
+ kq:'https://learn.microsoft.com/en-us/kusto/query/regex?view=microsoft-fabric',re2:'https://github.com/google/re2/wiki/Syntax',rs:'https://docs.rs/regex/latest/regex/#syntax'};
+// rule id -> [test, message]. Tests run on pFeat output.
+const PRL={
+ len:[(F,v)=>F.len>v,(F,v)=>'Pattern is '+F.len+' characters; the limit is '+v],
+ la:[F=>F.la+F.lb,()=>'Look-ahead or look-behind is not supported'],
+ lap:[F=>F.la+F.lb,()=>'Look-around is only partly supported (some zero-width assertions); test it before relying on it'],
+ lbf:[F=>F.lb,()=>'Look-behind must be fixed length, and the rule pack upload can still reject it'],
+ br:[F=>F.br,()=>'Backreferences are not supported'],
+ at:[F=>F.at,()=>'Atomic groups and possessive quantifiers are not supported'],
+ unb:[F=>F.unb,()=>'Unbounded * and + are rejected; use a bounded repeat such as {1,64}'],
+ big:[F=>F.big,()=>'A bounded class repeat with a maximum over 16 followed by an unbounded class repeat is rejected'],
+ lw:[F=>F.lw,()=>'Pattern may not start or end with .*, .+, .{0,m}, .{1,m} or |'],
+ gq:[F=>F.gq,()=>'An unbounded * or + on a group is rejected'],
+ dg:[F=>F.dotG+F.starG,()=>'An unbounded or {0,m}/{1,m} repeat inside a group is rejected (for example (a*) or (.{1,50}))'],
+ caps:[(F,v)=>F.caps>v,(F,v)=>F.caps+' capturing groups; '+(v===0?'capturing subexpressions are not supported':'the limit is '+v)],
+ nc:[F=>F.nc,()=>'Non-capturing groups (?: are not supported'],
+ fl:[F=>F.fl,()=>'Inline flags such as (?i) are not supported; use [Aa] classes'],
+ ng:[F=>F.ng,()=>'Named groups are not supported'],
+ lazy:[F=>F.lazy,()=>'Lazy quantifiers are not supported'],
+ anc:[F=>F.anc,()=>'Anchors ^ and $ are not supported or are advised against'],
+ lead:[F=>F.lead,()=>'Pattern must start with a letter or digit; a leading symbol compiles but never matches'],
+ lit:[(F,v)=>F.lit<v,(F,v)=>'Only '+F.lit+' literal characters; at least '+v+' are required'],
+ up:[F=>F.up,()=>'Unicode property classes are non-portable here (unconfirmed)']};
+// product: [name, note, [ruleId, level(no|warn|unc), url, arg]...]. unc = the matrix marks the vendor doc as silent; shown muted, verdict Check.
+const PRODUCTS=[
+ ['Zscaler ZIA DLP','Measured on a live tenant, not from vendor docs. (?i) and named groups are accepted.',[['len','no','',256],['la','no',''],['br','no',''],['big','no','']]],
+ ['Cloudflare WAF (matches)','Rust regex crate; the rule expression is capped at 4,096 characters.',[['len','no',PU.cfv,4096],['la','no',PU.rs],['br','no',PU.rs],['at','no',PU.rs]]],
+ ['Cloudflare DLP','Rust regex crate; match length is capped at 1,024 bytes.',[['unb','no',PU.cfd],['la','no',PU.rs],['br','no',PU.rs],['at','no',PU.rs]]],
+ ['Microsoft Purview','Boost.RegEx 5.1.3. Rules apply to the upload check.',[['lap','warn',PU.pv],['gq','no',PU.pv],['dg','no',PU.pv],['lw','no',PU.pv],['caps','no',PU.pv,1]]],
+ ['Google Sensitive Data Protection','RE2; regex length is capped at 1,000 characters.',[['len','no',PU.go,1000],['la','no',PU.re2],['br','no',PU.re2],['at','no',PU.re2],['caps','warn',PU.gor,3]]],
+ ['AWS WAF regex set','PCRE subset; 200 characters per pattern. The API rejects unsupported constructs, so test it.',[['len','no',PU.aws,200],['br','no',PU.aws],['caps','no',PU.aws,0],['at','no',PU.aws],['ng','no',PU.aws],['lap','warn',PU.aws]]],
+ ['Azure Front Door WAF','PCRE-like subset; engine not named by the vendor.',[['br','no',PU.afd],['caps','no',PU.afd,0],['at','no',PU.afd],['lap','warn',PU.afd]]],
+ ['Netskope DLP','Limited regex subset; match length is capped at 256 characters.',[['len','no',PU.ns,256],['la','no',PU.ns],['br','no',PU.ns],['caps','no',PU.ns,0],['nc','no',PU.ns],['lazy','no',PU.ns],['at','no',PU.ns],['fl','no',PU.ns],['lw','no',PU.ns],['lead','no',PU.ns],['anc','warn',PU.ns]]],
+ ['FortiGate DLP','Hyperscan, not full PCRE; 255 characters per field.',[['len','no',PU.fg,255],['la','no',PU.fg]]],
+ ['Palo Alto (Enhanced engine)','Enhanced engine only; the Classic engine has no \\d, \\w or {n,m}. Look-around and backreferences are not listed by the vendor.',[['lit','no',PU.pa,2],['la','unc',PU.pa],['br','unc',PU.pa]]],
+ ['ModSecurity / PCRE','PCRE; the vendor wiki lists no unsupported features, so nothing is flagged.',[]],
+ ['Elastic (Lucene regexp)','Lucene automaton syntax, not PCRE; matches the whole term. Shorthand classes such as \\d are not covered by the vendor page.',[['len','no',PU.el,1000],['anc','no',PU.el2],['la','unc',PU.el2],['up','unc',PU.el2]]],
+ ['Splunk (rex)','PCRE; the vendor page lists no unsupported features, so nothing is flagged.',[]],
+ ['Sentinel KQL (matches regex)','Engine disputed: the current page reads like Rust regex, older pages say RE2. Look-around and backreferences are unconfirmed either way; test on a live workspace.',[['la','unc',PU.kq],['br','unc',PU.kq]]]];
+function productCheck(src,flags){const F=pFeat(src||'');
+ return PRODUCTS.map(([product,note,rules])=>{const issues=[];
+  for(const[id,lv,url,arg]of rules){const[t,m]=PRL[id];if(src&&t(F,arg))issues.push({rule:id,level:lv,msg:m(F,arg),url})}
+  const ok=issues.some(x=>x.level==='no')?'no':issues.length?'warn':'ok';
+  return{product,note,ok,issues}})}
 
 /* ---------- step-through engine ---------- */
 const CLT={d:c=>c>='0'&&c<='9',w:c=>/[A-Za-z0-9_]/.test(c),s:c=>/\s/.test(c)};
@@ -1744,7 +1846,10 @@ function wEngines(){const E=WEN;const cell=c=>{const v=Array.isArray(c)?c[0]:c;r
  $('#wen').innerHTML=E.R.map(r=>'<tr><td>'+esc(r.name)+'</td>'+r.cells.map(cell).join('')+'</tr>').join('')+
   '<tr><td><b>Verdict</b></td>'+E.verdict.map(v=>'<td><span class="cell '+v+'">'+({ok:'Works',warn:'Check notes',no:'Rejects'})[v]+'</span></td>').join('')+'</tr>';
  const notes=[];E.R.forEach(r=>r.cells.forEach((c,i)=>{if(Array.isArray(c))notes.push(ENG[i]+', '+r.name.toLowerCase()+': '+c[1]+'.')}));
- $('#wenn').innerHTML=notes.map(n=>'<li>'+esc(n)+'</li>').join('')}
+ $('#wenn').innerHTML=notes.map(n=>'<li>'+esc(n)+'</li>').join('');
+ $('#wprod').innerHTML=productCheck(WB.src,wFl()).map(r=>'<tr><td>'+esc(r.product)+'</td><td><span class="cell '+r.ok+'">'+({ok:'Works',warn:'Check',no:'Rejected'})[r.ok]+'</span></td><td>'+
+  (r.issues.length?r.issues.map(x=>'<div class="pi'+(x.level==='unc'?' unc':'')+'">'+esc(x.msg)+(x.level==='unc'?' (unconfirmed)':'')+(x.url?' <a href="'+esc(x.url)+'" target="_blank" rel="noopener noreferrer">source</a>':' <span class="k inl">measured</span>')+'</div>').join(''):'<span class="k">No issues found.</span>')+
+  '<div class="k pn">'+esc(r.note)+'</div></td></tr>').join('')}
 
 /* ---------- backtracking ---------- */
 function wStatic(src){const{T}=parse(src);const W=[];

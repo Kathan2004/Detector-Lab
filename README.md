@@ -41,6 +41,7 @@ Detector Lab answers all of those before the rule ships, and before the false po
 | **Test cases that stay** | Should-match and should-not-match lists re-run on every keystroke, with the reason for each failure |
 | **Hang protection** | Every run happens in a Web Worker with a time limit, plus a stress test with up to 20,000-character hostile inputs |
 | **Six engines** | Portability matrix for JavaScript, PCRE2, Python, Java, Go (RE2) and .NET |
+| **Works in product** | Per-product verdicts (Zscaler, Cloudflare, Purview, Google, AWS, Azure, Netskope, FortiGate and more) with a source link per rule; see [the matrix](docs/product-regex-matrix.md) |
 | **Edge cases** | Generates values from the pattern itself, then near misses that drift the way real data does |
 | **Compare** | Pattern A vs B on the same text, tests and near misses before you change a rule |
 | **Diagram and explanation** | Live railroad diagram and plain-English breakdown, linked to the pattern |

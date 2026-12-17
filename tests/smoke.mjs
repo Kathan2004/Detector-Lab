@@ -159,6 +159,36 @@ await test('cloudflare rules: evaluator semantics', async p => {
   expect(JSON.stringify(r) === JSON.stringify(want), 'got ' + JSON.stringify(r));
 });
 
+await test('product checks: lookahead, length cap and unbounded repeat verdicts', async p => {
+  await p.goto(BASE); await p.waitForTimeout(500);
+  const r = await p.evaluate(() => {
+    const v = (src, name) => productCheck(src, 'g').find(x => x.product.startsWith(name));
+    const la = '^(?=.*\\d)[A-Z]{3}\\d{4}$', long = 'a'.repeat(220);
+    return {
+      zsLa: v(la, 'Zscaler').ok, goLa: v(la, 'Google').ok, pcreLa: v(la, 'ModSecurity').ok,
+      awsLong: v(long, 'AWS').ok, zsLong: v(long, 'Zscaler').ok,
+      cfd: v('\\d+', 'Cloudflare DLP').ok, cfdBounded: v('\\d{1,12}', 'Cloudflare DLP').ok,
+      zsBig: v('[a-z]{1,32}[a-z]+', 'Zscaler').ok, zsSmall: v('[a-z]{1,16}[a-z]+', 'Zscaler').ok,
+      zsBr: v('(a)\\1', 'Zscaler').ok, escaped: v('\\(\\?=x\\)[(?=]', 'Zscaler').ok, flagOk: v('(?i)abc(?<n>d)', 'Zscaler').ok,
+      pvGroup: v('(ab)+x', 'Microsoft Purview').ok, nsLead: v('-abc', 'Netskope').ok, empty: productCheck('', '').every(x => x.ok === 'ok')
+    };
+  });
+  const want = { zsLa: 'no', goLa: 'no', pcreLa: 'ok', awsLong: 'no', zsLong: 'ok', cfd: 'no', cfdBounded: 'ok', zsBig: 'no', zsSmall: 'ok', zsBr: 'no', escaped: 'ok', flagOk: 'ok', pvGroup: 'no', nsLead: 'no', empty: true };
+  expect(JSON.stringify(r) === JSON.stringify(want), 'got ' + JSON.stringify(r));
+});
+
+await test('product checks: the Engines tab lists verdicts with sources', async p => {
+  await p.goto(BASE); await p.waitForTimeout(500);
+  await p.fill('#wpat', '^(?=.*\\d)[A-Z]{3}\\d{4}$'); await p.waitForTimeout(500);
+  await p.click('#wt-e'); await p.waitForTimeout(300);
+  const row = n => p.locator('#wprod tr', { hasText: n });
+  expect((await row('Zscaler ZIA').innerText()).includes('Rejected'), 'Zscaler should be Rejected');
+  expect((await row('Google').innerText()).includes('Rejected'), 'Google should be Rejected');
+  expect((await row('ModSecurity').innerText()).includes('Works'), 'PCRE should Work');
+  const rels = await p.$$eval('#wprod a', a => a.map(x => x.rel + '|' + x.target));
+  expect(rels.length > 3 && rels.every(r => r === 'noopener noreferrer|_blank'), 'source links need rel=noopener noreferrer');
+});
+
 await test('every lesson accepts its own answer', async p => {
   await p.goto(BASE + '#learn'); await p.waitForTimeout(600);
   const n = await p.$$eval('#llist [data-l]', x => x.length);
