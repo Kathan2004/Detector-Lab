@@ -59,7 +59,7 @@ Ten lessons from exact text to checksums, plus a **step-through debugger** that 
 Paste a Cloudflare WAF custom rule expression and a sample request to see whether it matches and why: field values, a true/false trace for every sub-expression, error positions, and warnings for `matches` patterns the Rust regex engine would reject. The emulator is offline; the optional Send a real request panel is described under Live checks.
 
 ### Policy simulator
-Paste text or **drop a file** and see what a full DLP rule would count, filter or block: 11 built-in detectors (cards, Aadhaar, PAN, GSTIN, IFSC, Indian mobile, email, SSN, cloud keys, JWTs, private keys), thresholds, keyword proximity, unique counting, allowed internal domains, your own detector, redacted copy, CSV export and a neutral policy JSON you can map to your DLP product.
+Paste text or **drop a file** and see what a full DLP rule would count, filter or block: 11 built-in detectors (cards, Aadhaar, PAN, GSTIN, IFSC, Indian mobile, email, SSN, cloud keys, JWTs, private keys), thresholds, keyword proximity, unique counting, allowed internal domains, your own detector, redacted copy, CSV export and a neutral policy JSON you can map to your DLP product. It can also emulate Zscaler ZIA custom dictionaries (patterns and phrases, count all or unique, proximity) and engine expressions such as `(D1.S > 2) AND NOT (D2.S > 0)`.
 
 ![Policy simulator](docs/images/policy.webp)
 

@@ -157,6 +157,7 @@ details summary{cursor:pointer;min-height:28px;display:flex;align-items:center}
 .ed{display:block;position:relative;width:100%;min-height:200px;border:0;resize:none;background:transparent;color:var(--ink);overflow:hidden;outline:none}
 mark{color:transparent;border-radius:2px}
 mark.c{background:var(--cm);box-shadow:inset 0 -2px 0 var(--cmb)}
+.zr{display:grid;grid-template-columns:minmax(0,1fr) 10.5em auto;gap:6px;align-items:center;margin:4px 0}.zr .err{grid-column:1/-1;min-height:0;margin:0}
 mark.c2{background:var(--c2);box-shadow:inset 0 -2px 0 var(--c2b)}
 mark.f{background:repeating-linear-gradient(135deg,transparent 0 4px,#2e2e2e 4px 6px);box-shadow:inset 0 -2px 0 var(--mut)}
 mark.flash{animation:fl 1.2s ease 2}
@@ -971,6 +972,16 @@ nav.views{height:40px;width:100%}
 <p class="empty" id="none" hidden>No matches for this filter.</p>
 </section>
 
+<section class="pnl" id="zd">
+<div class="pth"><h2>Zscaler ZIA dictionaries and engine</h2><button class="btn" id="zadd">Add dictionary</button></div>
+<p class="k">Emulates a ZIA custom dictionary (patterns and phrases) and a DLP engine expression, so you can check whether this text would trigger before you upload anything. Matches are highlighted in the text in the second colour. Patterns run in a background worker and each is checked against Zscaler's pattern limits. Proximity is an approximation: it is read as the gap in characters between a pattern match and a phrase, in either direction; Zscaler's exact definition may differ. Counting stops at 1,000 matches per pattern.</p>
+<div id="zdl"></div>
+<label class="dpat" style="margin-top:10px">Engine expression, using AND, OR, NOT, brackets and Dn.S with &gt; &gt;= = &lt; &lt;=<input type="text" class="mono" id="zex" spellcheck="false" autocomplete="off" placeholder="((D1.S > 2) AND (D2.S > 0)) OR (D3.S > 5)"></label>
+<p class="err" id="zerr" aria-live="polite"></p>
+<p class="vs" id="zver" aria-live="polite"></p>
+<p class="foot">The JSON is for reference; check it against your tenant's API docs before use. Nothing is sent anywhere.</p>
+</section>
+
 <section class="pnl">
 <div class="pth"><h2>Policy as JSON</h2><button class="btn" id="cpjson">Copy policy</button></div>
 <pre class="json" id="json"></pre>
@@ -1555,11 +1566,13 @@ function mask(o){const v=o.v;
  return'•'.repeat(v.length)}
 
 function draw(){
+ zKick();
  const cs=S.customs.map(cState);if(cs.includes('busy'))return;const ni=cs.indexOf('new');if(ni>=0){cProbe(S.customs[ni]);return}
  for(const c of S.customs){const el=document.getElementById('ce-'+c.id),x=CX[c.id];if(el)el.textContent=x?(x.err||(x.safe&&x.safe.msg)||''):''}
  const none=!DET.some(d=>S.det[d.id].on)&&!S.customs.length;
  const T=S.text;const R=last=scan();
- let h='',i=0;R.placed.forEach((o,k)=>{h+=esc(T.slice(i,o.s))+'<mark data-k="'+k+'" class="'+(o.st==='f'?'f':'c')+'">'+esc(T.slice(o.s,o.e))+'</mark>';i=o.e});
+ let h='',i=0;R.placed.map((o,k)=>({o,k})).concat(ZR.matches.map(o=>({o,z:1}))).sort((a,b)=>a.o.s-b.o.s||(b.o.e-b.o.s)-(a.o.e-a.o.s)).forEach(({o,k,z})=>{if(o.s<i)return;
+  h+=esc(T.slice(i,o.s))+(z?'<mark class="c2" title="Zscaler dictionary match">':'<mark data-k="'+k+'" class="'+(o.st==='f'?'f':'c')+'">')+esc(T.slice(o.s,o.e))+'</mark>';i=o.e});
  hl.innerHTML=h+esc(T.slice(i))+'\n ';
  const tot=R.out.length,filt=R.out.filter(o=>o.st==='f').length,cnt=R.out.filter(o=>o.st==='c').length;
  const hits=R.list.filter(x=>R.per[x.d.id].hit);
@@ -1636,9 +1649,101 @@ async function copy(btn,text,label){try{await navigator.clipboard.writeText(text
  catch(e){const t=document.createElement('textarea');t.value=text;t.style.position='fixed';t.style.opacity='0';document.body.appendChild(t);t.select();let ok=false;try{ok=document.execCommand('copy')}catch(x){}t.remove();btn.textContent=ok?'Copied':'Copy blocked here'}
  setTimeout(()=>btn.textContent=label,1600)}
 
+/* ---------- Zscaler ZIA style dictionaries and engine expressions ---------- */
+const ZKEY='dlp-detector-lab-zia-v1',ZANY='MATCH_ANY_CUSTOM_PHRASE_PATTERN_DICTIONARY',ZWITH='MATCH_CUSTOM_ANY_PATTERN_WITH_ANY_PHRASE';
+const zNew=n=>({name:'Dictionary '+n,mode:ZANY,prox:0,pats:[{re:n===1?'[A-Z]{5}\\d{4}[A-Z]':'',u:false}],phr:[{t:'',u:false}]});
+let ZS={dicts:[zNew(1)],expr:'D1.S > 0'},ZR={key:'',pr:[],matches:[]},zGen=0,zT;
+const ZRUN=new Runner(1500);
+const zKeyNow=()=>S.text+'\u0001'+JSON.stringify(ZS.dicts);
+const zSave=()=>{try{localStorage.setItem(ZKEY,JSON.stringify(ZS))}catch(e){}};
+function zLoad(){try{const o=JSON.parse(localStorage.getItem(ZKEY)||'null');if(!o||!Array.isArray(o.dicts)||!o.dicts.length)return;
+ ZS={expr:typeof o.expr==='string'?o.expr:'',dicts:o.dicts.slice(0,10).map((d,i)=>({name:String(d.name||'Dictionary '+(i+1)),mode:d.mode===ZWITH?ZWITH:ZANY,prox:Math.max(0,parseInt(d.prox)||0),
+  pats:(Array.isArray(d.pats)?d.pats:[]).slice(0,50).map(p=>({re:String(p.re||''),u:!!p.u})),phr:(Array.isArray(d.phr)?d.phr:[]).slice(0,50).map(p=>({t:String(p.t||''),u:!!p.u}))}))}}catch(e){}}
+const zRej=src=>{const r=productCheck(src).find(p=>p.product==='Zscaler ZIA DLP');return r?r.issues.filter(i=>i.level==='no').map(i=>i.msg):[]};
+const zJson=d=>JSON.stringify({name:d.name,dictionaryType:'PATTERNS_AND_PHRASES',customPhraseMatchType:d.mode,
+ patterns:d.pats.filter(p=>p.re).map(p=>({action:p.u?'PATTERN_COUNT_TYPE_UNIQUE':'PATTERN_COUNT_TYPE_ALL',pattern:p.re})),
+ phrases:d.phr.filter(p=>p.t).map(p=>({action:p.u?'PHRASE_COUNT_TYPE_UNIQUE':'PHRASE_COUNT_TYPE_ALL',phrase:p.t})),proximity:d.prox},null,2);
+/* Count one dictionary. pr[j] is the worker result of pattern j ({ms:[{s,e}]} or an error). Phrases are literal, case-insensitive. */
+function zCount(d,pr,T){const low=T.toLowerCase(),ph=[];
+ for(const x of d.phr){const t=x.t.trim().toLowerCase();if(!t)continue;const occ=[];
+  for(let i=low.indexOf(t);i>=0&&occ.length<2000;i=low.indexOf(t,i+t.length))occ.push({s:i,e:i+t.length});ph.push({x,occ})}
+ const withP=d.mode===ZWITH,hits=[];let n=0;
+ const near=m=>ph.some(p=>p.occ.some(o=>d.prox>0?Math.max(o.s-m.e,m.s-o.e)<=d.prox:true));
+ d.pats.forEach((p,j)=>{const ms=((pr[j]||{}).ms||[]).filter(m=>!withP||near(m));
+  n+=p.u?new Set(ms.map(m=>T.slice(m.s,m.e))).size:ms.length;hits.push(...ms)});
+ if(!withP)for(const p of ph){n+=p.x.u?(p.occ.length?1:0):p.occ.length;hits.push(...p.occ)}
+ return{n,hits}}
+/* Engine expression: ((D1.S > 2) AND (D2.S > 0)) OR NOT (D3.S >= 5). Throws {pos,msg}; pos is 0-based. */
+function zEval(src,counts){const tk=[],r=/>=|<=|==|=|>|<|\(|\)|\d+|[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?/y,w=/\s*/y;let p=0;
+ for(;;){w.lastIndex=p;w.exec(src);p=w.lastIndex;if(p>=src.length)break;r.lastIndex=p;const m=r.exec(src);
+  if(!m)throw{pos:p,msg:'Unexpected character '+JSON.stringify(src[p])};
+  tk.push({k:/^\d/.test(m[0])?'num':/^[A-Za-z_]/.test(m[0])?'id':'op',v:m[0],p});p=r.lastIndex}
+ let i=0;const peek=()=>tk[i],fail=(msg,t)=>{throw{pos:t?t.p:src.length,msg}},kw=(t,x)=>t&&t.k==='id'&&t.v.toUpperCase()===x;
+ function or(){let a=and();while(kw(peek(),'OR')){i++;const b=and();a=a||b}return a}
+ function and(){let a=not();while(kw(peek(),'AND')){i++;const b=not();a=a&&b}return a}
+ function not(){if(kw(peek(),'NOT')){i++;return!not()}return prim()}
+ function prim(){const t=peek();if(!t)fail('The expression ends early; expected a dictionary such as D1.S or an opening bracket');
+  if(t.v==='('){i++;const a=or(),c=peek();if(!c||c.v!==')')fail('Missing closing bracket',c);i++;return a}
+  const m=t.k==='id'?/^D(\d+)\.S$/i.exec(t.v):null;if(!m)fail('Expected a dictionary such as D1.S, found '+t.v,t);
+  const n=+m[1];if(n<1||n>counts.length)fail('There is no dictionary D'+n+' (you have '+counts.length+')',t);
+  i++;const o=peek();if(!o||o.k!=='op'||o.v==='('||o.v===')')fail('Expected a comparison (>, >=, =, <, <=) after '+t.v,o);
+  i++;const v=peek();if(!v||v.k!=='num')fail('Expected a number after '+o.v,v);i++;
+  const c=counts[n-1],x=+v.v;return o.v==='>'?c>x:o.v==='>='?c>=x:o.v==='<'?c<x:o.v==='<='?c<=x:c===x}
+ const res=or();if(i<tk.length)fail('Unexpected '+tk[i].v,tk[i]);return res}
+function zBuild(){const opt=(v,t,c)=>'<option value="'+v+'"'+(c?' selected':'')+'>'+t+'</option>';
+ $('#zdl').innerHTML=ZS.dicts.map((d,i)=>'<div class="det" data-z="'+i+'">'+
+  '<div class="dh"><span class="k" style="margin:0">D'+(i+1)+'</span><input type="text" class="dname" data-zk="name" value="'+esc(d.name)+'" aria-label="Dictionary name" autocomplete="off"><span class="n zn"></span>'+(ZS.dicts.length>1?'<button class="lnk" data-zrm="'+i+'">Remove</button>':'')+'</div>'+
+  '<div class="dc"><label class="th">Match type <select data-zk="mode">'+opt(ZANY,'Any phrase or pattern counts',d.mode===ZANY)+opt(ZWITH,'A pattern counts only with a phrase',d.mode===ZWITH)+'</select></label>'+
+  '<label class="th">Proximity, characters (0 is off) <input type="number" min="0" max="100000" data-zk="prox" value="'+d.prox+'"></label></div>'+
+  '<p class="k" style="margin:8px 0 2px">Patterns (regular expressions)</p>'+
+  d.pats.map((p,j)=>'<div class="zr" data-zp="'+j+'"><input type="text" class="mono" data-zk="re" value="'+esc(p.re)+'" spellcheck="false" autocomplete="off" placeholder="for example EMP-\\d{6}" aria-label="Pattern">'+
+   '<select data-zk="pu" aria-label="Count">'+opt('A','Count all matches',!p.u)+opt('U','Count unique matches',p.u)+'</select><button class="lnk" data-zrmp="'+j+'">Remove</button><p class="err" data-ze="'+j+'"></p></div>').join('')+
+  '<button class="lnk" data-zaddp>Add pattern</button>'+
+  '<p class="k" style="margin:8px 0 2px">Phrases (plain text, not case sensitive)</p>'+
+  d.phr.map((p,j)=>'<div class="zr" data-zh="'+j+'"><input type="text" data-zk="ph" value="'+esc(p.t)+'" autocomplete="off" placeholder="for example confidential" aria-label="Phrase">'+
+   '<select data-zk="hu" aria-label="Count">'+opt('A','Count all matches',!p.u)+opt('U','Count unique matches',p.u)+'</select><button class="lnk" data-zrmh="'+j+'">Remove</button></div>').join('')+
+  '<button class="lnk" data-zaddh>Add phrase</button> <button class="btn" data-zcopy style="float:right">Copy as ZIA API JSON</button></div>').join('');
+ $('#zex').value=ZS.expr}
+function zRender(){const T=S.text,m=[],counts=[];
+ ZS.dicts.forEach((d,i)=>{const pr=ZR.pr[i]||[],r=zCount(d,pr,T);counts.push(r.n);m.push(...r.hits);
+  const card=document.querySelector('#zdl [data-z="'+i+'"]');if(!card)return;
+  card.classList.toggle('hit',r.n>0);card.querySelector('.zn').innerHTML='<b>'+r.n+'</b> hit'+(r.n===1?'':'s');
+  d.pats.forEach((p,j)=>{const el=card.querySelector('[data-ze="'+j+'"]'),x=pr[j]||{};if(!el)return;
+   el.textContent=x.rej&&x.rej.length?'Zscaler would reject this pattern: '+x.rej.join('; ')+'. It is not counted here.':x.err||(x.ms?x.ms.length+' match'+(x.ms.length===1?'':'es')+(x.ms.length>=1000?' (stopped at 1,000)':''):'');
+   el.style.color=x.rej||x.err?'':'var(--mut)'})});
+ ZR.matches=m.sort((a,b)=>a.s-b.s);
+ const er=$('#zerr'),v=$('#zver');er.textContent='';
+ try{const ok=zEval(ZS.expr,counts);v.innerHTML='<b>Engine verdict: '+(ok?'MATCH':'NO MATCH')+'</b>. '+counts.map((c,i)=>'D'+(i+1)+'.S = '+c).join(', ')+'.';v.className='vs '+(ok?'hit':'')}
+ catch(e){if(e.pos===undefined)throw e;v.textContent='';er.textContent='Expression error at position '+(e.pos+1)+': '+e.msg+'.'}}
+function zKick(){if(ZR.key===zKeyNow()){zRender();return}zRender();clearTimeout(zT);zT=setTimeout(zRun,150)}
+async function zRun(){const gen=++zGen,key=zKeyNow(),T=S.text,res=[];
+ for(const d of ZS.dicts){const pr=[];
+  for(const p of d.pats){let src=p.re,fl='';if(!src.trim()){pr.push({});continue}
+   const rej=zRej(src);if(rej.length){pr.push({rej});continue}
+   if(src.startsWith('(?i)')){src=src.slice(4);fl='i'}
+   try{new RegExp(src,fl)}catch(e){pr.push({err:'Pattern error: '+e.message});continue}
+   const r=await ZRUN.run({src,flags:fl,text:T,cases:[]});if(gen!==zGen||r.stale)return;
+   pr.push(r.timeout?{err:'This pattern ran too long on this text and was stopped. Check it for catastrophic backtracking.'}:r.err?{err:'Pattern error: '+r.err}:{ms:r.ms.filter(x=>x.e>x.s)})}
+  res.push(pr)}
+ ZR={key,pr:res,matches:[]};draw()}
+function zStart(){zLoad();zBuild();
+ const z=$('#zdl');
+ z.addEventListener('input',e=>{const t=e.target,k=t.dataset.zk,card=t.closest('[data-z]');if(!k||!card)return;const d=ZS.dicts[+card.dataset.z],pe=t.closest('[data-zp]'),he=t.closest('[data-zh]');
+  if(k==='name')d.name=t.value;else if(k==='mode')d.mode=t.value;else if(k==='prox')d.prox=Math.max(0,parseInt(t.value)||0);
+  else if(pe){const p=d.pats[+pe.dataset.zp];if(k==='re')p.re=t.value;else p.u=t.value==='U'}
+  else if(he){const p=d.phr[+he.dataset.zh];if(k==='ph')p.t=t.value;else p.u=t.value==='U'}
+  zSave();draw()});
+ z.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const card=b.closest('[data-z]'),d=card&&ZS.dicts[+card.dataset.z],D=b.dataset;
+  if('zcopy'in D){copy(b,zJson(d),'Copy as ZIA API JSON');return}
+  if('zrm'in D)ZS.dicts.splice(+D.zrm,1);else if('zrmp'in D)d.pats.splice(+D.zrmp,1);else if('zrmh'in D)d.phr.splice(+D.zrmh,1);
+  else if('zaddp'in D)d.pats.push({re:'',u:false});else if('zaddh'in D)d.phr.push({t:'',u:false});else return;
+  zSave();zBuild();draw()});
+ $('#zadd').addEventListener('click',()=>{if(ZS.dicts.length>=10)return;ZS.dicts.push(zNew(ZS.dicts.length+1));zSave();zBuild();draw()});
+ $('#zex').addEventListener('input',e=>{ZS.expr=e.target.value;zSave();draw()})}
+
 function startPolicy(data){
  merge(load());if(data)merge(data);
- sync();
+ zStart();sync();
  doc.addEventListener('input',()=>{S.text=doc.value;S.preset='';size();draw()});
  $$('#v-policy [data-p]').forEach(b=>b.addEventListener('click',()=>{S.text=SAMPLES[b.dataset.p];S.preset=b.dataset.p;doc.value=S.text;size();draw()}));
  $$('#v-policy [data-f]').forEach(b=>b.addEventListener('click',()=>{S.filter=b.dataset.f;draw()}));

@@ -205,6 +205,53 @@ await test('product checks: the Engines tab lists verdicts with sources', async 
   expect(rels.length > 3 && rels.every(r => r === 'noopener noreferrer|_blank'), 'source links need rel=noopener noreferrer');
 });
 
+// Zscaler-style dictionaries and engine expressions in the Policy simulator.
+const zSetup = async (p, text) => {
+  await p.goto(BASE + '#policy'); await p.waitForTimeout(800);
+  await p.fill('#doc', text); await p.fill('#zdl [data-z="0"] [data-zk=re]', 'EMP-\\d{4}'); await p.waitForTimeout(900);
+};
+const zVer = p => p.innerText('#zver');
+
+await test('dictionary ALL and UNIQUE counts differ on a repeated value', async p => {
+  await zSetup(p, 'EMP-1111 EMP-1111 EMP-2222');
+  expect((await zVer(p)).includes('D1.S = 3'), 'ALL should count 3: ' + await zVer(p));
+  await p.selectOption('#zdl [data-zk=pu]', 'U'); await p.waitForTimeout(900);
+  expect((await zVer(p)).includes('D1.S = 2'), 'UNIQUE should count 2: ' + await zVer(p));
+  expect(await p.locator('#doc ~ #hl mark.c2, #hl mark.c2').count() === 3, 'dictionary matches should be highlighted');
+  await p.evaluate(() => { Object.defineProperty(navigator, 'clipboard', { value: { writeText: async t => { window.__c = t; } }, configurable: true }); });
+  await p.click('#zdl [data-zcopy]'); await p.waitForTimeout(200);
+  const js = await p.evaluate(() => window.__c);
+  expect(/"dictionaryType": "PATTERNS_AND_PHRASES"/.test(js) && /PATTERN_COUNT_TYPE_UNIQUE/.test(js), 'JSON export shape');
+});
+
+await test('pattern with any phrase counts only when a phrase is present', async p => {
+  await zSetup(p, 'EMP-1111 here');
+  await p.selectOption('#zdl [data-zk=mode]', 'MATCH_CUSTOM_ANY_PATTERN_WITH_ANY_PHRASE');
+  await p.fill('#zdl [data-zk=ph]', 'Confidential'); await p.waitForTimeout(900);
+  expect((await zVer(p)).includes('D1.S = 0'), 'no phrase should give 0: ' + await zVer(p));
+  await p.fill('#doc', 'EMP-1111 here, CONFIDENTIAL'); await p.waitForTimeout(900);
+  expect((await zVer(p)).includes('D1.S = 1'), 'phrase present should give 1: ' + await zVer(p));
+  await p.fill('#zdl [data-zk=prox]', '3'); await p.waitForTimeout(900);
+  expect((await zVer(p)).includes('D1.S = 0'), 'phrase too far for proximity 3: ' + await zVer(p));
+});
+
+await test('engine expression with AND NOT evaluates, and a malformed one reports a position', async p => {
+  await zSetup(p, 'EMP-1111 EMP-2222');
+  await p.click('#zadd'); await p.fill('#zdl [data-z="1"] [data-zk=ph]', 'secret'); await p.waitForTimeout(900);
+  await p.fill('#zex', '(D1.S > 1) AND NOT (D2.S > 0)'); await p.waitForTimeout(300);
+  expect((await zVer(p)).includes('Engine verdict: MATCH'), 'should match: ' + await zVer(p));
+  await p.fill('#doc', 'EMP-1111 EMP-2222 secret'); await p.waitForTimeout(900);
+  expect((await zVer(p)).includes('NO MATCH'), 'D2 present should fail NOT: ' + await zVer(p));
+  await p.fill('#zex', '(D1.S > 1 AND'); await p.waitForTimeout(300);
+  expect(/error at position \d+/.test(await p.innerText('#zerr')), 'malformed expression needs a position: ' + await p.innerText('#zerr'));
+});
+
+await test('dictionary pattern with a lookahead shows the Zscaler rejection', async p => {
+  await zSetup(p, 'EMP-1111');
+  await p.fill('#zdl [data-zk=re]', 'EMP(?=-)\\d+'); await p.waitForTimeout(900);
+  expect(/Zscaler would reject/.test(await p.innerText('#zdl [data-ze="0"]')), 'rejection text missing');
+});
+
 await test('every lesson accepts its own answer', async p => {
   await p.goto(BASE + '#learn'); await p.waitForTimeout(600);
   const n = await p.$$eval('#llist [data-l]', x => x.length);
