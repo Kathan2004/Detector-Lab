@@ -43,7 +43,7 @@ export function parseArgs(argv) {
     else if (t.startsWith('-')) throw new Error(`unknown option ${t}`);
     else a.pos.push(t);
   }
-  if ('close' in a && !/^(?!-)[\w-]+$/.test(a.close)) throw new Error('--close needs an incident id (letters, digits, - and _)');
+  if ('close' in a && !/^(?!-)[\w-]+$/.test(a.close ?? '')) throw new Error('--close needs an incident id (letters, digits, - and _)');
   for (const k of ['wait', 'since']) if (a[k] !== undefined) a[k] = Number(a[k]);
   if (a.wait !== undefined && !(a.wait >= 0)) throw new Error('--wait must be a number');
   return a;
