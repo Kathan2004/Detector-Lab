@@ -15,4 +15,4 @@ createServer(async (rq, rs) => {
   const res = await probe(new Request('http://localhost' + rq.url, { method: rq.method, body: rq.method === 'POST' ? Buffer.concat(chunks) : undefined }));
   rs.writeHead(res.status, Object.fromEntries(res.headers));
   rs.end(await res.text());
-}).listen(8788, '127.0.0.1', () => console.log('site and probe on http://localhost:8788/ (function at /.netlify/functions/probe and /probe)'));
+}).listen(+process.env.PORT || 8788, '127.0.0.1', () => console.log('site and probe on http://localhost:' + (process.env.PORT || 8788) + '/ (function at /.netlify/functions/probe and /probe)'));
