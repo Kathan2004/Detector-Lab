@@ -2,6 +2,14 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- Workbench starts blank. Your own pattern now clears the library pattern's test cases and check instead of keeping them.
+- Policy simulator starts with no detectors. Add built-in detectors, your saved workbench patterns, or any number of new patterns for this scan only (they are not added to the saved list); each card has Remove.
+- Workbench quick reference: more room in the column, a category picker with a live token count next to the search, larger rows with the token in a pill, and a new For DLP patterns group (edge guards, optional separators, digit groups).
+- The detectors list scrolls inside its panel, so it ends level with the text to scan.
+
 ## [1.0.0] - 2026-12-16
 
 First public release.

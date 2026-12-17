@@ -40,6 +40,8 @@ async function drag(p, from, to) {
 
 const BLOCK_WORKERS = () => { window.Worker = function () { throw new DOMException('Workers blocked by the host', 'SecurityError'); }; };
 
+const add = async (p, ...v) => { for (const x of v) { await p.selectOption('#addsel', x); await p.waitForTimeout(150); } };
+
 console.log(`Testing ${BASE}`);
 
 await test('security headers are served', async p => {
@@ -51,8 +53,16 @@ await test('security headers are served', async p => {
     expect(h[k], `${k} missing`);
 });
 
+await test('workbench starts blank, and Your own pattern clears a library pattern', async p => {
+  await p.goto(BASE); await p.waitForTimeout(800);
+  expect(await p.inputValue('#wpat') === '' && await p.inputValue('#wyes') === '', 'workbench should start blank');
+  await p.click('[data-lib=card]'); await p.waitForTimeout(300);
+  await p.click('[data-lib=""]'); await p.waitForTimeout(300);
+  expect(await p.inputValue('#wpat') === '' && await p.inputValue('#wyes') === '' && await p.inputValue('#wval') === 'none', 'own pattern should clear cases and check');
+});
+
 await test('workbench runs the card pattern in a worker', async p => {
-  await p.goto(BASE); await p.waitForTimeout(2500);
+  await p.goto(BASE); await p.waitForTimeout(500); await p.click('[data-lib=card]'); await p.waitForTimeout(2500);
   expect((await p.innerText('#wvh')).startsWith('Ready to use'), 'verdict: ' + await p.innerText('#wvh'));
   expect(await p.innerText('#ws4') === 'Safe', 'backtracking: ' + await p.innerText('#ws4'));
 });
@@ -64,7 +74,7 @@ await test('risky pattern is caught as catastrophic backtracking', async p => {
 });
 
 await test('works when the host blocks web workers', Object.assign(async p => {
-  await p.goto(BASE); await p.waitForTimeout(1500);
+  await p.goto(BASE); await p.waitForTimeout(500); await p.click('[data-lib=card]'); await p.waitForTimeout(1500);
   expect((await p.innerText('#wvh')).startsWith('Ready to use'), 'verdict: ' + await p.innerText('#wvh'));
   await p.click('[data-lib=risky]'); await p.waitForTimeout(1500);
   expect(await p.innerText('#ws4') === 'Hangs', 'fallback should predict the hang');
@@ -72,6 +82,8 @@ await test('works when the host blocks web workers', Object.assign(async p => {
 
 await test('policy simulator verdicts on the samples', async p => {
   await p.goto(BASE + '#policy'); await p.waitForTimeout(500);
+  expect((await p.innerText('#vh')).startsWith('Add a detector'), 'policy should start with no detectors');
+  await add(p, 'b:card', 'b:aadhaar', 'b:pan', 'b:mobile');
   await p.click('[data-p=refund]'); await p.waitForTimeout(200);
   expect((await p.innerText('#vh')).startsWith('Block'), 'refund should block');
   await p.click('[data-p=noise]'); await p.waitForTimeout(200);
@@ -80,6 +92,7 @@ await test('policy simulator verdicts on the samples', async p => {
 
 await test('a counted value inside a filtered one is still redacted', async p => {
   await p.goto(BASE + '#policy'); await p.waitForTimeout(400);
+  await add(p, 'b:pan', 'b:email');
   await p.fill('#doc', 'Vendor BNZPM2501F@corp.example.com'); await p.waitForTimeout(300);
   const marks = await p.$$eval('#hl mark', m => m.map(x => x.className + ':' + x.textContent));
   expect(marks.includes('c:BNZPM2501F'), 'PAN should be marked as counted, got ' + marks.join(','));
@@ -88,8 +101,20 @@ await test('a counted value inside a filtered one is still redacted', async p =>
 await test('a hostile custom detector is paused, the page stays responsive', async p => {
   await p.goto(BASE + '#policy'); await p.waitForTimeout(400);
   await p.fill('#doc', 'access review complete for the quarterly audit cycle team!');
-  await p.fill('#c-re', '^(\\w+\\s?)+$'); await p.check('#c-on'); await p.waitForTimeout(1200);
-  expect((await p.innerText('#c-err')).startsWith('Paused'), 'custom detector should be paused');
+  await add(p, 'n'); await p.fill('#dets [data-k=re]', '^(\\w+\\s?)+$'); await p.waitForTimeout(1200);
+  expect((await p.innerText('#dets .err')).startsWith('Paused'), 'custom detector should be paused');
+});
+
+await test('several custom detectors run together, then remove cleanly', async p => {
+  await p.goto(BASE + '#policy'); await p.waitForTimeout(400);
+  await p.fill('#doc', 'EMP-123456 and EMP-654321 joined; policy POL/2026/0042 renewed.');
+  await add(p, 'n'); await p.fill('#dets [data-k=re] >> nth=0', 'EMP-\\d{6}');
+  await add(p, 'n'); await p.fill('#dets [data-k=re] >> nth=1', 'POL/\\d{4}/\\d{4}'); await p.waitForTimeout(1200);
+  const marks = await p.$$eval('#hl mark', m => m.map(x => x.textContent));
+  expect(marks.join('|') === 'EMP-123456|EMP-654321|POL/2026/0042', 'marks: ' + marks.join('|'));
+  expect((await p.innerText('#vh')).startsWith('Block'), 'two custom detectors over threshold should block');
+  await p.click('#dets [data-rm] >> nth=0'); await p.click('#dets [data-rm] >> nth=0'); await p.waitForTimeout(300);
+  expect((await p.innerText('#vh')).startsWith('Add a detector'), 'removing both should empty the policy');
 });
 
 await test('every lesson accepts its own answer', async p => {
@@ -105,6 +130,7 @@ await test('selectors slide by dragging', async p => {
   await p.goto(BASE); await p.waitForTimeout(1200);
   await drag(p, '#wt-m', '#wt-d');
   expect(await p.getAttribute('#wt-d', 'aria-selected') === 'true', 'tab drag failed');
+  await p.click('[data-lib=card]'); await p.waitForTimeout(400);
   await drag(p, '[data-lib=card]', '[data-lib=iban]');
   expect(await p.getAttribute('[data-lib=iban]', 'aria-current') === 'true', 'library drag failed');
   await drag(p, '#nv-workbench', '#nv-policy');

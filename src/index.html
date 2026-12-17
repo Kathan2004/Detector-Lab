@@ -77,7 +77,7 @@ nav.views a[aria-current=page]{color:#fff;border-bottom-color:var(--acc);}
 .mid{min-height:0}
 .wbapp .mid{display:grid;grid-template-rows:auto minmax(160px,1fr) minmax(220px,42%);gap:8px}
 .scrollmain{overflow:auto;display:flex;flex-direction:column;gap:8px;padding-bottom:8px}
-.right{min-height:0;display:grid;grid-template-rows:minmax(0,1.35fr) minmax(0,1fr);gap:8px}
+.right{min-height:0;display:grid;grid-template-rows:minmax(0,1fr) minmax(0,1.3fr);gap:8px}
 .xpp,.qrp,.txt{display:flex;flex-direction:column}
 .xpp .xp,.qr{flex:1;min-height:0;overflow:auto}
 
@@ -222,9 +222,10 @@ pre.json{max-height:420px;overflow:auto}
 .xr.warn code{color:var(--red);background:var(--reds)}.xr.warn span{color:var(--red)}
 .xp .empty{padding:6px 0}
 .qr{display:grid;align-content:start}
-.qr button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;min-height:30px;padding:3px 6px;border:0;border-radius:6px;background:none;text-align:left;font-size:12.5px;color:var(--ink)}
+.qr button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;min-height:34px;padding:4px 8px;border:0;border-radius:6px;background:none;text-align:left;font-size:13.5px;color:var(--ink)}
 .qr button:hover{background:var(--pan)}
-.qr button code{color:var(--ok);font-weight:600;font-size:12.5px}
+.qr button code{color:var(--ok);font-weight:600;font-size:13px;background:rgb(48 209 88/.10);padding:2px 8px;border-radius:6px;white-space:nowrap}
+.qrbar{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;margin-bottom:8px;flex:none}.qrbar .qrf{margin:0}.qrbar select{width:auto;min-height:32px;font-size:13px}
 .qr h3{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin:10px 6px 2px}
 .qr h3:first-child{margin-top:0}
 
@@ -281,7 +282,12 @@ pre.json{max-height:420px;overflow:auto}
 .bench .ed{min-height:380px}
 .set{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px 14px;padding-bottom:10px;border-bottom:1px solid var(--hair)}
 .det{padding:10px 0;border-bottom:1px solid var(--hair2)}
-.det.off{opacity:.55}
+.dh .dn{font-weight:600;flex:1 1 auto}
+.dh .dname{flex:1 1 140px;min-width:0;font-weight:600}
+.dpat{display:grid;gap:4px;font-size:12.5px;color:var(--mut);margin:2px 0 0}
+#addsel{margin:10px 0 2px}
+/* detectors scroll inside the row the text sheet sets, so the two columns end together */
+@media(min-width:1181px){.bench{align-items:stretch}.bench>.dets{height:0;min-height:100%;display:flex;flex-direction:column}.bench>.dets>#dets{flex:1 1 0;min-height:0;overflow:auto}}
 .dh{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .dh .tog{font-weight:600;flex:1 1 auto}
 .n{font-size:12.5px;color:var(--mut);white-space:nowrap}
@@ -814,8 +820,9 @@ nav.views{height:40px;width:100%}
 <div class="xp" id="wxp"></div>
 </section>
 <section class="pnl qrp">
-<div class="pth"><h2>Quick reference</h2><span class="k" style="margin:0">Select to insert</span></div>
-<input type="search" class="qrf" id="wqrf" placeholder="Search tokens, like digit or boundary" aria-label="Search the quick reference" autocomplete="off" spellcheck="false">
+<div class="pth"><h2>Quick reference</h2><span class="k" style="margin:0"><span id="wqrc"></span> · select to insert</span></div>
+<div class="qrbar"><select id="wqrs" aria-label="Token category"></select>
+<input type="search" class="qrf" id="wqrf" placeholder="Search tokens, like digit or boundary" aria-label="Search the quick reference" autocomplete="off" spellcheck="false"></div>
 <div class="qr" id="wqr"></div>
 <p class="empty" id="wqrn" hidden>Nothing in the reference matches that.</p>
 </section>
@@ -921,7 +928,7 @@ nav.views{height:40px;width:100%}
 <p class="foot" id="ffoot">Sample values are test numbers or made up. Drop a text file on the sheet to scan it; it stays in this browser.</p>
 </section>
 
-<section class="pnl" aria-label="Detectors">
+<section class="pnl dets" aria-label="Detectors">
 <div class="pth"><h2>Detectors</h2><span class="k" style="margin:0" id="onn"></span></div>
 <div class="set">
 <label class="f">Action when a threshold is reached
@@ -932,6 +939,7 @@ nav.views{height:40px;width:100%}
 <input type="range" id="win" min="10" max="300" step="10">
 </label>
 </div>
+<select id="addsel" aria-label="Add a detector"></select>
 <div id="dets"></div>
 </section>
 </div>
@@ -949,28 +957,11 @@ nav.views{height:40px;width:100%}
 <p class="empty" id="none" hidden>No matches for this filter.</p>
 </section>
 
-<div class="pol">
-<section class="pnl">
-<div class="pth"><h2>Your own detector</h2></div>
-<p class="k">Add a pattern for an identifier your organisation uses, such as an employee, patient or policy number. The workbench can send one here.</p>
-<div class="form">
-<label class="tog wide"><input type="checkbox" id="c-on"> Use this detector</label>
-<label class="f">Name<input type="text" id="c-name" autocomplete="off"></label>
-<label class="f">Threshold<input type="number" id="c-min" min="1" max="999"></label>
-<label class="f wide">Pattern (JavaScript regular expression)<input type="text" id="c-re" autocomplete="off" spellcheck="false" class="mono"></label>
-<label class="f">Check each match with<select id="c-val"></select></label>
-<label class="tog" style="align-self:end"><input type="checkbox" id="c-i"> Ignore case</label>
-<label class="tog"><input type="checkbox" id="c-kw"> Keyword needed</label>
-<label class="f wide">Keywords, separated by commas<input type="text" id="c-w" autocomplete="off"></label>
-<p class="err wide" id="c-err"></p>
-</div>
-</section>
 <section class="pnl">
 <div class="pth"><h2>Policy as JSON</h2><button class="btn" id="cpjson">Copy policy</button></div>
 <pre class="json" id="json"></pre>
 <p class="k" style="margin-top:8px">A neutral description of the rule you tuned here. Map each field to your DLP product's own dictionary, engine and threshold settings.</p>
 </section>
-</div>
 
 <section class="pnl ref">
 <div class="pth"><h2>Why fewer alerts are false</h2></div>
@@ -1327,35 +1318,41 @@ sampleSAMPLEsampleNOTAREALKEYsampleSAMPLEsampleNOTAREALKEYsample
 };
 
 const DEF=()=>({text:SAMPLES.refund,preset:'refund',mask:false,win:60,uniq:true,act:'Block',filter:'all',
- det:Object.fromEntries(DET.map(d=>[d.id,{on:true,min:d.min,kw:d.kw,words:d.words,allow:d.allow||''}])),
- custom:{on:false,name:'Employee ID',re:'\\bEMP-\\d{6}\\b',i:true,kw:false,words:'employee, staff',min:1,val:'none'}});
+ det:Object.fromEntries(DET.map(d=>[d.id,{on:false,min:d.min,kw:d.kw,words:d.words,allow:d.allow||''}])),
+ customs:[]});
+/* custom detectors: added for this scan, never written to the saved patterns list */
+let cSeq=0;
+const newC=o=>({id:'c'+(++cSeq),name:String(o.name||'Custom pattern'),re:typeof o.re==='string'?o.re:'',i:!!o.i,kw:!!o.kw,words:String(o.words||''),min:Math.max(1,parseInt(o.min)||1),val:VAL[o.val]?o.val:'none'});
 
-let S=DEF(),last={out:[],per:{},placed:[]},cre=null;
+let S=DEF(),last={out:[],per:{},placed:[]};
 const KEY='dlp-detector-lab-v1';
 const load=()=>{try{return JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){return null}};
 let tSave;const save=()=>{clearTimeout(tSave);tSave=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}},300)};
 const merge=o=>{if(!o||typeof o!=='object')return;const d=DEF();
  for(const k of ['text','preset','mask','win','uniq','act','filter'])if(k in o&&typeof o[k]===typeof d[k])S[k]=o[k];
  if(o.det)for(const x of DET)if(o.det[x.id])S.det[x.id]={...d.det[x.id],...o.det[x.id]};
- if(o.custom)S.custom={...d.custom,...o.custom}};
+ if(Array.isArray(o.customs))S.customs=o.customs.filter(c=>c&&typeof c==='object').slice(0,30).map(newC);
+ if(o.custom&&o.custom.on)S.customs.push(newC(o.custom))};
 
 const doc=$('#doc'),hl=$('#hl');
 
-const CRUN=new Runner(500);let CSAFE={key:'',ok:false,msg:''};
-const cKey=()=>cre?cre.source+'\u0000'+cre.flags+'\u0000'+S.text:'';
-async function cProbe(){const key=cKey();CSAFE={key,ok:false,msg:'',busy:1};
- const r=await CRUN.run({src:cre.source,flags:cre.flags.replace('g',''),text:S.text,cases:[]});if(r.stale||CSAFE.key!==key)return;
- CSAFE={key,ok:!r.timeout&&!r.err,msg:r.timeout?'Paused: '+(r.guessed?'this pattern has nested repetition that would hang on this text, which':'this pattern ran for more than half a second on this text, which')+' is catastrophic backtracking. It is left out of the scan. Open it in the workbench and check the Backtracking tab.':r.err?'Pattern error: '+r.err:''};
+const CRUN=new Runner(500),CX={};
+const cKey=x=>x.re.source+'\u0000'+x.re.flags+'\u0000'+S.text;
+function compileC(c){const x=CX[c.id]={re:null,err:'',safe:null};
+ if(!c.re){x.err='Enter a pattern.';return}
+ try{const r=new RegExp(c.re,'g'+(c.i?'i':''));if(r.test('')){x.err='This pattern matches empty text. Make it more specific.';return}x.re=r}
+ catch(e){x.err='Pattern error: '+e.message}}
+const cState=c=>{const x=CX[c.id];if(!x||!x.re)return'skip';if(!x.safe||x.safe.key!==cKey(x))return'new';return x.safe.busy?'busy':'done'};
+async function cProbe(c){const x=CX[c.id],key=cKey(x);x.safe={key,busy:1};
+ const r=await CRUN.run({src:x.re.source,flags:x.re.flags.replace('g',''),text:S.text,cases:[]});if(r.stale||CX[c.id]!==x||x.safe.key!==key)return;
+ x.safe={key,ok:!r.timeout&&!r.err,msg:r.timeout?'Paused: '+(r.guessed?'this pattern has nested repetition that would hang on this text, which':'this pattern ran for more than half a second on this text, which')+' is catastrophic backtracking. It is left out of the scan. Open it in the workbench and check the Backtracking tab.':r.err?'Pattern error: '+r.err:''};
  draw()}
-function compileCustom(){const c=S.custom;cre=null;$('#c-err').textContent='';
- if(!c.re){if(c.on)$('#c-err').textContent='Enter a pattern.';return}
- try{const r=new RegExp(c.re,'g'+(c.i?'i':''));if(r.test('')){$('#c-err').textContent='This pattern matches empty text. Make it more specific.';return}cre=r}
- catch(e){$('#c-err').textContent='Pattern error: '+e.message}}
 
 function scan(){
  const T=S.text,W=S.win,out=[],per={};
  const list=DET.filter(d=>S.det[d.id].on).map(d=>({d,c:S.det[d.id],re:new RegExp(d.re,'g')}));
- if(S.custom.on&&cre&&CSAFE.ok&&CSAFE.key===cKey())list.push({d:{id:'custom',check:v=>{const w=(VAL[S.custom.val]||VAL.none).f(v);return w?{why:w}:{ok:1,info:S.custom.val&&S.custom.val!=='none'?'Matched, check passed':'Matched your pattern'}},name:S.custom.name||'Custom',tag:(S.custom.name||'CUSTOM').toUpperCase().replace(/[^A-Z0-9]+/g,'_').slice(0,20)||'CUSTOM'},c:S.custom,re:new RegExp(cre.source,cre.flags)});
+ for(const c of S.customs){const x=CX[c.id];if(cState(c)!=='done'||!x.safe.ok)continue;const V=VAL[c.val]||VAL.none;
+  list.push({d:{id:c.id,check:v=>{const w=V.f(v);return w?{why:w}:{ok:1,info:c.val!=='none'?'Matched, check passed':'Matched your pattern'}},name:c.name||'Custom pattern',tag:(c.name||'CUSTOM').toUpperCase().replace(/[^A-Z0-9]+/g,'_').slice(0,20)||'CUSTOM'},c,re:new RegExp(x.re.source,x.re.flags)})}
  for(const {d,c,re} of list){
   const words=(c.words||'').toLowerCase().split(',').map(s=>s.trim()).filter(Boolean);
   const p=per[d.id]={found:0,n:0,filt:0,min:Math.max(1,parseInt(c.min)||1),seen:new Set()};
@@ -1394,8 +1391,9 @@ function mask(o){const v=o.v;
  return'•'.repeat(v.length)}
 
 function draw(){
- if(S.custom.on&&cre&&CSAFE.key!==cKey()){cProbe();return}
- if(S.custom.on&&cre&&CSAFE.msg)$('#c-err').textContent=CSAFE.msg;
+ const cs=S.customs.map(cState);if(cs.includes('busy'))return;const ni=cs.indexOf('new');if(ni>=0){cProbe(S.customs[ni]);return}
+ for(const c of S.customs){const el=document.getElementById('ce-'+c.id),x=CX[c.id];if(el)el.textContent=x?(x.err||(x.safe&&x.safe.msg)||''):''}
+ const none=!DET.some(d=>S.det[d.id].on)&&!S.customs.length;
  const T=S.text;const R=last=scan();
  let h='',i=0;R.placed.forEach((o,k)=>{h+=esc(T.slice(i,o.s))+'<mark data-k="'+k+'" class="'+(o.st==='f'?'f':'c')+'">'+esc(T.slice(o.s,o.e))+'</mark>';i=o.e});
  hl.innerHTML=h+esc(T.slice(i))+'\n ';
@@ -1404,17 +1402,18 @@ function draw(){
  $('#s1').textContent=tot;$('#s2').textContent=cnt;$('#s3').textContent=filt;$('#s4').textContent=hits.length;
  const vh=$('#vh'),vs=$('#vs');
  if(!T.trim()){vh.textContent='Nothing to scan yet';vh.className='';vs.textContent='Paste text into the sheet or pick a sample.'}
+ else if(none){vh.textContent='Add a detector to scan this text';vh.className='';vs.textContent='Use Add a detector in the Detectors panel: built-in detectors, your saved patterns, or a new pattern for this scan only.'}
  else if(hits.length){const n=hits.length;vh.textContent=S.act+'. '+(n===1?'One detector':(n+' detectors'))+' reached '+(n===1?'its':'their')+' threshold.';vh.className=S.act==='Allow and log'?'':'hit';
   vs.innerHTML='Triggered by '+hits.map(x=>{const p=R.per[x.d.id];return'<b>'+esc(x.d.name)+'</b> ('+p.n+' of '+p.min+' needed)'}).join(', ')+'.'}
  else{vh.textContent='Allow. No detector reached its threshold.';vh.className='';
   const near=R.list.map(x=>({x,p:R.per[x.d.id]})).filter(o=>o.p.n>0).sort((a,b)=>b.p.n/b.p.min-a.p.n/a.p.min)[0];
   vs.innerHTML=near?'Closest: <b>'+esc(near.x.d.name)+'</b> with '+near.p.n+' of '+near.p.min+' needed.':(tot?'Every candidate was filtered out by a check.':'No candidates matched any pattern.')}
- for(const d of DET){const el=document.getElementById('d-'+d.id),p=R.per[d.id];if(!el)continue;
-  el.classList.toggle('off',!S.det[d.id].on);el.classList.toggle('hit',!!(p&&p.hit));
-  el.querySelector('.n').innerHTML=p?'<b>'+p.n+'</b> of '+p.min+(p.filt?', '+p.filt+' filtered':''):'Off';
+ for(const id of [...DET.map(d=>d.id),...S.customs.map(c=>c.id)]){const el=document.getElementById('d-'+id),p=R.per[id];if(!el)continue;
+  el.classList.toggle('hit',!!(p&&p.hit));
+  el.querySelector('.n').innerHTML=p?'<b>'+p.n+'</b> of '+p.min+(p.filt?', '+p.filt+' filtered':''):'';
   el.querySelector('.flag').hidden=!(p&&p.hit);
   const mx=Math.max(1,p?p.found:1);el.querySelector('.meter').innerHTML=p&&p.found?'<i style="width:'+(p.found-p.filt)/mx*100+'%"></i><s style="width:'+p.filt/mx*100+'%"></s>':''}
- $('#onn').textContent=DET.filter(d=>S.det[d.id].on).length+(S.custom.on&&cre&&CSAFE.ok?1:0)+' on';
+ $('#onn').textContent=none?'':(DET.filter(d=>S.det[d.id].on).length+S.customs.length)+' added';
  const f=S.filter,rows=R.out.map((o,k)=>({o,k})).filter(({o})=>f==='all'||(f==='c'?o.st!=='f':o.st==='f'));
  const lim=rows.slice(0,400);
  $('#rows').innerHTML=lim.map(({o,k})=>'<tr data-r="'+k+'" tabindex="0"><td class="v">'+esc(S.mask?mask(o):(o.id==='pkey'?'Private key block, '+o.v.split('\n').length+' lines':o.v))+'</td><td>'+esc(o.name)+'</td><td class="st '+o.st+'">'+(o.st==='c'?'Counted':o.st==='r'?'Repeat':'Filtered')+'</td><td>'+esc(o.why)+'</td></tr>').join('');
@@ -1428,34 +1427,52 @@ function draw(){
 
 function policy(){const d=DET.filter(x=>S.det[x.id].on).map(x=>{const c=S.det[x.id];const o={name:x.name,pattern:x.re,validation:x.how,min_matches:Math.max(1,parseInt(c.min)||1),keyword_required:!!c.kw};
   const w=(c.words||'').split(',').map(s=>s.trim()).filter(Boolean);if(w.length)o.keywords=w;if(x.id==='email')o.allowed_domains=(c.allow||'').split(',').map(s=>s.trim()).filter(Boolean);return o});
- if(S.custom.on&&cre)d.push({name:S.custom.name||'Custom',pattern:S.custom.re,ignore_case:!!S.custom.i,validation:(VAL[S.custom.val]||VAL.none).n,min_matches:Math.max(1,parseInt(S.custom.min)||1),keyword_required:!!S.custom.kw,keywords:(S.custom.words||'').split(',').map(s=>s.trim()).filter(Boolean)});
+ S.customs.filter(c=>c.re).forEach(c=>d.push({name:c.name||'Custom pattern',pattern:c.re,ignore_case:!!c.i,validation:(VAL[c.val]||VAL.none).n,min_matches:c.min,keyword_required:!!c.kw,keywords:c.words.split(',').map(s=>s.trim()).filter(Boolean)}));
  return{rule:'Detector lab policy',action:S.act,trigger:'any detector reaches min_matches',count_each_value_once:S.uniq,keyword_window_chars:S.win,detectors:d}}
 
 function size(){doc.style.height='auto';doc.style.height=Math.max(380,doc.scrollHeight)+'px'}
 
+function addOpts(){const sv=svGet(),off=DET.filter(d=>!S.det[d.id].on);
+ $('#addsel').innerHTML='<option value="">Add a detector</option>'+
+  (off.length?'<optgroup label="Built-in detectors">'+off.map(d=>'<option value="b:'+d.id+'">'+esc(d.name)+'</option>').join('')+'</optgroup>':'')+
+  (sv.length?'<optgroup label="Your saved patterns">'+sv.map((x,i)=>'<option value="s:'+i+'">'+esc(x.n)+'</option>').join('')+'</optgroup>':'')+
+  '<optgroup label="For this scan only"><option value="n">New pattern</option></optgroup>'}
 function buildDets(){
- $('#dets').innerHTML=DET.map(d=>{const c=S.det[d.id];return'<div class="det" id="d-'+d.id+'">'+
-  '<div class="dh"><label class="tog"><input type="checkbox" id="on-'+d.id+'"'+(c.on?' checked':'')+'> '+esc(d.name)+'</label><span class="flag" hidden>Over threshold</span><span class="n"></span></div>'+
+ const on=DET.filter(d=>S.det[d.id].on),rm=(k,n)=>'<button class="lnk" data-rm="'+k+'" aria-label="Remove '+esc(n)+'">Remove</button>';
+ $('#dets').innerHTML=!on.length&&!S.customs.length?'<p class="empty">No detectors yet. Add built-in ones, your saved patterns, or a new pattern for this scan only.</p>':
+ on.map(d=>{const c=S.det[d.id];return'<div class="det" id="d-'+d.id+'">'+
+  '<div class="dh"><span class="dn">'+esc(d.name)+'</span><span class="flag" hidden>Over threshold</span><span class="n"></span>'+rm('b:'+d.id,d.name)+'</div>'+
   '<div class="meter"></div>'+
   '<div class="dc"><label class="th">Threshold <input type="number" min="1" max="999" id="min-'+d.id+'" value="'+(c.min|0)+'"></label>'+
   '<label class="tog"><input type="checkbox" id="kw-'+d.id+'"'+(c.kw?' checked':'')+'> Keyword needed</label></div>'+
   '<details><summary>Pattern, check and keywords</summary><div class="dd"><span>'+esc(d.how)+'</span><code>'+esc(d.re)+'</code>'+
   '<label>Keywords, separated by commas<input type="text" id="w-'+d.id+'" value="'+esc(c.words)+'" autocomplete="off"></label>'+
   (d.id==='email'?'<label>Allowed internal domains<input type="text" id="al-email" value="'+esc(c.allow)+'" autocomplete="off"></label>':'')+
-  '</div></details></div>'}).join('');
-}
+  '</div></details></div>'}).join('')+
+ S.customs.map(c=>'<div class="det" id="d-'+c.id+'" data-c="'+c.id+'">'+
+  '<div class="dh"><input type="text" class="dname" data-k="name" value="'+esc(c.name)+'" aria-label="Detector name" autocomplete="off"><span class="flag" hidden>Over threshold</span><span class="n"></span>'+rm('c:'+c.id,c.name)+'</div>'+
+  '<div class="meter"></div>'+
+  '<label class="dpat">Pattern (JavaScript regular expression)<input type="text" class="mono" data-k="re" value="'+esc(c.re)+'" spellcheck="false" autocomplete="off" placeholder="for example \\bEMP-\\d{6}\\b"></label>'+
+  '<p class="err" id="ce-'+c.id+'"></p>'+
+  '<div class="dc"><label class="th">Threshold <input type="number" min="1" max="999" data-k="min" value="'+c.min+'"></label>'+
+  '<label class="tog"><input type="checkbox" data-k="i"'+(c.i?' checked':'')+'> Ignore case</label>'+
+  '<label class="tog"><input type="checkbox" data-k="kw"'+(c.kw?' checked':'')+'> Keyword needed</label></div>'+
+  '<details><summary>Check and keywords</summary><div class="dd">'+
+  '<label>Check each match with<select data-k="val">'+valOptions().replace('value="'+c.val+'"','value="'+c.val+'" selected')+'</select></label>'+
+  '<label>Keywords, separated by commas<input type="text" data-k="words" value="'+esc(c.words)+'" autocomplete="off"></label>'+
+  '</div></details></div>').join('');
+ addOpts()}
+function addC(o){const c=newC(o);S.customs.push(c);compileC(c);buildDets();draw();return c}
 
 function sync(){
  doc.value=S.text;$('#mask').checked=S.mask;$('#uniq').checked=S.uniq;$('#act').value=S.act;$('#win').value=S.win;$('#winv').textContent=S.win;
- const c=S.custom;$('#c-on').checked=c.on;$('#c-name').value=c.name;$('#c-min').value=c.min;$('#c-re').value=c.re;$('#c-i').checked=c.i;$('#c-kw').checked=c.kw;$('#c-w').value=c.words;$('#c-val').value=c.val||'none';
- buildDets();compileCustom();size();draw()}
+ S.customs.forEach(compileC);buildDets();size();draw()}
 
 async function copy(btn,text,label){try{await navigator.clipboard.writeText(text);btn.textContent='Copied'}
  catch(e){const t=document.createElement('textarea');t.value=text;t.style.position='fixed';t.style.opacity='0';document.body.appendChild(t);t.select();let ok=false;try{ok=document.execCommand('copy')}catch(x){}t.remove();btn.textContent=ok?'Copied':'Copy blocked here'}
  setTimeout(()=>btn.textContent=label,1600)}
 
 function startPolicy(data){
- $('#c-val').innerHTML=valOptions();
  merge(load());if(data)merge(data);
  sync();
  doc.addEventListener('input',()=>{S.text=doc.value;S.preset='';size();draw()});
@@ -1480,10 +1497,20 @@ function startPolicy(data){
  $('#uniq').addEventListener('change',e=>{S.uniq=e.target.checked;draw()});
  $('#act').addEventListener('change',e=>{S.act=e.target.value;draw()});
  $('#win').addEventListener('input',e=>{S.win=+e.target.value;$('#winv').textContent=S.win;draw()});
- $('#dets').addEventListener('input',e=>{const t=e.target,[k,id]=t.id.split('-');const c=S.det[id];if(!c)return;
-  if(k==='on')c.on=t.checked;else if(k==='kw')c.kw=t.checked;else if(k==='min')c.min=Math.max(1,parseInt(t.value)||1);else if(k==='w')c.words=t.value;else if(k==='al')c.allow=t.value;draw()});
- const cu=()=>{const c=S.custom;c.on=$('#c-on').checked;c.name=$('#c-name').value;c.min=Math.max(1,parseInt($('#c-min').value)||1);c.re=$('#c-re').value;c.i=$('#c-i').checked;c.kw=$('#c-kw').checked;c.words=$('#c-w').value;c.val=$('#c-val').value;compileCustom();draw()};
- ['#c-on','#c-name','#c-min','#c-re','#c-i','#c-kw','#c-w','#c-val'].forEach(s=>{$(s).addEventListener('input',cu);$(s).addEventListener('change',cu)});
+ $('#dets').addEventListener('input',e=>{const t=e.target,card=t.closest('[data-c]');
+  if(card){const c=S.customs.find(x=>x.id===card.dataset.c),k=t.dataset.k;if(!c||!k)return;
+   if(k==='i'||k==='kw')c[k]=t.checked;else if(k==='min')c.min=Math.max(1,parseInt(t.value)||1);else c[k]=t.value;
+   if(k==='re'||k==='i')compileC(c);draw();return}
+  const [k,id]=t.id.split('-');const c=S.det[id];if(!c)return;
+  if(k==='kw')c.kw=t.checked;else if(k==='min')c.min=Math.max(1,parseInt(t.value)||1);else if(k==='w')c.words=t.value;else if(k==='al')c.allow=t.value;draw()});
+ $('#dets').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if(!b)return;const [t,id]=b.dataset.rm.split(':');
+  if(t==='b')S.det[id].on=false;else{S.customs=S.customs.filter(c=>c.id!==id);delete CX[id]}buildDets();draw()});
+ const as=$('#addsel');as.addEventListener('focus',addOpts);as.addEventListener('pointerdown',addOpts);
+ as.addEventListener('change',()=>{const v=as.value;as.value='';if(!v)return;
+  if(v[0]==='b'){S.det[v.slice(2)].on=true;buildDets();draw();return}
+  const sv=v[0]==='s'?svGet()[+v.slice(2)]:null;
+  const c=addC(sv?{name:sv.n,re:sv.src,i:(sv.fl||'').includes('i'),val:sv.val}:{});if(!sv){const el=$('#d-'+c.id+' [data-k=re]');if(el)el.focus()}});
+
  const pick=tr=>{const o=last.out[+tr.dataset.r];if(!o)return;const k=last.placed.indexOf(o);const mk=k>=0?hl.querySelector('mark[data-k="'+k+'"]'):null;
   doc.focus({preventScroll:true});doc.setSelectionRange(o.s,o.e);
   if(mk){mk.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});mk.classList.remove('flash');void mk.offsetWidth;mk.classList.add('flash')}};
@@ -1574,7 +1601,7 @@ truncated AKIAIOSFODNN7EXAMPL`,
  yes:['access review complete'],no:['access review complete!']}
 ];
 const WKEY='dlp-lab-wb-v1';
-const WDEF=()=>{const l=LIB[0];return{lib:l.id,src:l.src,fl:'',val:l.val,text:l.text,yes:l.yes.join('\n'),no:l.no.join('\n'),mode:'find',tab:'m',rep:'[REDACTED]',mask:false,rv:true,lang:'js',rt:'x',vb:''}};
+const WDEF=()=>({lib:'',src:'',fl:'',val:'none',text:'',yes:'',no:'',mode:'find',tab:'m',rep:'[REDACTED]',mask:false,rv:true,lang:'js',rt:'x',vb:''});
 let WB=WDEF(),WR=null,BT={state:'idle'},WEN=null;
 const WRUN=new Runner(1500);
 const wSave=()=>{try{localStorage.setItem(WKEY,JSON.stringify(WB))}catch(e){}};
@@ -1775,7 +1802,12 @@ const QR=[['Characters',[['\\d','Any digit'],['\\w','Letter, digit or underscore
  ['Anchors',[['^','Start of text or line'],['$','End of text or line'],['\\b','Word boundary']]],
  ['Groups',[['(...)','Capturing group'],['(?:...)','Group, not saved'],['(?<name>...)','Named group'],['|','Or'],['\\1','Same text as group 1']]],
  ['Lookaround',[['(?=...)','Followed by'],['(?!...)','Not followed by'],['(?<=...)','Preceded by'],['(?<!...)','Not preceded by']]]];
-function wQR(){$('#wqr').innerHTML=QR.map(([h,it])=>'<h3>'+h+'</h3>'+it.map(([t,d])=>'<button data-ins="'+esc(t)+'"><span>'+esc(d)+'</span><code>'+esc(t)+'</code></button>').join('')).join('')}
+function wQR(){$('#wqr').innerHTML=QR.map(([h,it],g)=>'<h3 data-g="'+g+'">'+h+'</h3>'+it.map(([t,d])=>'<button data-g="'+g+'" data-ins="'+esc(t)+'"><span>'+esc(d)+'</span><code>'+esc(t)+'</code></button>').join('')).join('');
+ $('#wqrs').innerHTML='<option value="all">All tokens</option>'+QR.map(([h],g)=>'<option value="'+g+'">'+h+'</option>').join('');wQRf()}
+function wQRf(){const q=$('#wqrf').value.trim().toLowerCase(),g=$('#wqrs').value||'all';let n=0;
+ $$('#wqr button').forEach(b=>{b.hidden=(g!=='all'&&b.dataset.g!==g)||(!!q&&!b.textContent.toLowerCase().includes(q));if(!b.hidden)n++});
+ $$('#wqr h3').forEach(h=>h.hidden=g!=='all'||!$$('#wqr button[data-g="'+h.dataset.g+'"]').some(b=>!b.hidden));
+ $('#wqrn').hidden=n>0;$('#wqrc').textContent=n+(n===1?' token':' tokens')}
 function wLoadLib(id){const l=LIB.find(x=>x.id===id);if(!l)return;Object.assign(WB,{lib:id,src:l.src,val:l.val,text:l.text,yes:l.yes.join('\n'),no:l.no.join('\n'),fl:''});wSync()}
 function wSync(){wLibMark();$('#wval').value=WB.val;['i','m','s','u'].forEach(f=>$('#wf-'+f).checked=WB.fl.includes(f));
  wpf.set(WB.src);$('#wtext').value=WB.text;$('#wyes').value=WB.yes;$('#wno').value=WB.no;$('#wmode').value=WB.mode;$('#wrep').value=WB.rep;$('#wmask').checked=WB.mask;$('#wrv').checked=WB.rv;
@@ -1785,7 +1817,8 @@ function startWB(data){
  $('#wval').innerHTML=valOptions();
  try{wLoad(JSON.parse(localStorage.getItem(WKEY)||'null'))}catch(e){}if(data)wLoad(data);
  wpf=mountPF($('#wpat'),$('#wphl'),v=>{WB.src=v;WB.lib='';wLibMark();wPattern()});
- $('#wlib').addEventListener('click',e=>{const b=e.target.closest('[data-lib]');if(b&&b.dataset.lib)wLoadLib(b.dataset.lib)});
+ $('#wlib').addEventListener('click',e=>{const b=e.target.closest('[data-lib]');if(!b)return;if(b.dataset.lib){wLoadLib(b.dataset.lib);return}
+  Object.assign(WB,{lib:'',src:'',fl:'',val:'none',text:'',yes:'',no:''});wSync();$('#wpat').focus()});
  $('#wqr').addEventListener('click',e=>{const b=e.target.closest('[data-ins]');if(!b)return;const ta=$('#wpat'),t=b.dataset.ins,a=ta.selectionStart??ta.value.length,z=ta.selectionEnd??a;ta.value=ta.value.slice(0,a)+t+ta.value.slice(z);ta.focus();const c=a+(t.indexOf('...')>=0?t.indexOf('...'):t.length);ta.setSelectionRange(c,t.indexOf('...')>=0?c+3:c);ta.dispatchEvent(new Event('input'))});
  $('#wcppat').addEventListener('click',e=>copy(e.currentTarget,WB.src,'Copy'));
  $('#wval').addEventListener('change',e=>{WB.val=e.target.value;wPattern()});
@@ -1807,7 +1840,7 @@ function startWB(data){
   const p=suggest(ex);let ok=0;try{const r=new RegExp(p);ok=ex.filter(x=>r.test(x)).length}catch(e){}
   o.innerHTML='<span class="k" style="margin:0">Suggested from '+ex.length+' example'+(ex.length===1?'':'s')+', finds '+ok+' of them. Check it against your should-not-match cases.</span><code style="font-size:15px">'+esc(p)+'</code><div><button class="btn" id="wsuse">Use this pattern</button></div>';
   $('#wsuse').addEventListener('click',()=>{WB.src=p;WB.lib='';wLibMark();wpf.set(p);wPattern();o.hidden=true})});
- $('#wsend').addEventListener('click',()=>{const l=LIB.find(x=>x.id===WB.lib);Object.assign(S.custom,{on:true,name:l?l.n+' (workbench)':'Workbench pattern',re:WB.src,i:WB.fl.includes('i'),val:WB.val});sync();location.hash='#policy';window.scrollTo(0,0);const pm=$('#v-policy .scrollmain');if(pm)pm.scrollTop=0});
+ $('#wsend').addEventListener('click',()=>{const l=LIB.find(x=>x.id===WB.lib);addC({name:l?l.n+' (workbench)':'Workbench pattern',re:WB.src,i:WB.fl.includes('i'),val:WB.val});location.hash='#policy';window.scrollTo(0,0);const pm=$('#v-policy .scrollmain');if(pm)pm.scrollTop=0});
  const wPick=k=>{const m=(WR&&WR.ms||[])[k];if(!m)return;const T=WB.text;const ls=T.lastIndexOf('\n',m.s-1)+1;let le=T.indexOf('\n',m.e);if(le<0)le=T.length;
   let a=ls,b=le;if(b-a>120){a=Math.max(ls,m.s-30);b=Math.min(le,a+120)}dLoad(WB.src,T.slice(a,b),WB.fl.includes('i'),true)};
  $('#wrows').addEventListener('click',e=>{const b=e.target.closest('[data-sk]');if(b)wPick(+b.dataset.sk)});
@@ -1822,6 +1855,7 @@ QR[0][1].push(['\\D','Not a digit'],['\\W','Not a letter, digit or underscore'],
 QR[1][1].push(['{2,}','2 or more'],['*?','Zero or more, as few as possible']);
 QR[2][1].push(['\\B','Not a word boundary']);
 QR[3][1].push(['\\k<name>','Same text as a named group']);
+QR.push(['For DLP patterns',[['(?<![\\w-])','Nothing glued on the left'],['(?![\\w-])','Nothing glued on the right'],['[ -]?','Optional space or hyphen'],['(?:[ -]?\\d{4}){2}','Two more groups of 4 digits'],['[A-Z]{5}\\d{4}[A-Z]','PAN shape: 5 letters, 4 digits, a letter']]]);
 
 /* ---------- railroad diagram ---------- */
 const RR={cw:7.25,h:26,gap:14};
@@ -1977,10 +2011,7 @@ function xStart(){
  ta.addEventListener('blur',()=>$$('#wrr .on,#wxp .on').forEach(el=>el.classList.remove('on')));
  $('#wxgo').addEventListener('click',()=>{XGEN++;XR=null;xProbe()});
  $('#wxo').addEventListener('click',e=>{const b=e.target.closest('[data-xy],[data-xn]');if(!b)return;b.dataset.xy!=null?xAddCase('y',b.dataset.xy):xAddCase('n',b.dataset.xn)});
- $('#wqrf').addEventListener('input',e=>{const q=e.target.value.trim().toLowerCase();
-  $$('#wqr button').forEach(b=>b.hidden=!!q&&!b.textContent.toLowerCase().includes(q));
-  $$('#wqr h3').forEach(h=>{let n=h.nextElementSibling,any=false;while(n&&n.tagName==='BUTTON'){if(!n.hidden)any=true;n=n.nextElementSibling}h.hidden=!any});
-  $('#wqrn').hidden=$$('#wqr button').some(b=>!b.hidden)});
+ $('#wqrf').addEventListener('input',wQRf);$('#wqrs').addEventListener('change',wQRf);
  const save=()=>{const inp=$('#wsvn');const n=inp.value.trim()||('Pattern '+(svGet().length+1));if(!WB.src){$('#wsvk').textContent='Type a pattern first.';return}
   const a=svGet().filter(x=>x.n!==n);a.unshift({n,src:WB.src,fl:WB.fl,val:WB.val,text:WB.text,yes:WB.yes,no:WB.no,mode:WB.mode});svPut(a);inp.value='';svList();$('#wsvk').textContent='Saved as "'+n+'".'};
  $('#wsv').addEventListener('click',save);$('#wsvn').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();save()}});
