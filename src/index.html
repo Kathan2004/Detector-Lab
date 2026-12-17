@@ -670,7 +670,7 @@ nav.views{height:40px;width:100%}
 <a href="#workbench" id="nv-workbench">Workbench</a>
 <a href="#learn" id="nv-learn">Learn</a>
 <a href="#policy" id="nv-policy">Policy simulator</a>
-<a href="#cloudflare" id="nv-cloudflare">Cloudflare rules</a>
+<a href="#cloudflare" id="nv-cloudflare">WAF rules</a>
 </nav>
 <span class="priv">Runs in this browser. Nothing is sent anywhere, except when you press Send to my site in the Cloudflare tab.</span>
 <a class="kb" id="srclink" href="https://github.com/Kathan2004/Detector-Lab" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;text-decoration:none">Source</a>
@@ -1020,13 +1020,20 @@ nav.views{height:40px;width:100%}
 <!-- ============ CLOUDFLARE RULES ============ -->
 <div id="v-cloudflare" data-view hidden class="app papp">
 <main class="mid scrollmain">
+<section class="pnl"><div class="pth"><h2>WAF rules</h2><div class="seg" role="group" aria-label="WAF" id="cfmode"><button data-cm="cf" aria-pressed="true">Cloudflare</button><button data-cm="aws" aria-pressed="false">AWS WAF</button></div></div></section>
 <section class="pnl">
 <div class="status" style="margin-top:0"><span class="dot" id="cfdot"></span><div><h2 class="vh" id="cfvh" aria-live="polite">Testing</h2><p class="vs" id="cfvs"></p></div></div>
 <pre class="out cfcaret" id="cfcaret" hidden></pre>
 <ul class="cfwl" id="cfwarn"></ul>
 </section>
 <div class="bench">
-<section class="pnl">
+<section class="pnl" data-m="aws" hidden>
+<div class="pth"><h2>AWS WAF rule JSON</h2><span class="grow" style="flex:1"></span><button class="btn shr" data-sh="cloudflare">Share link</button><span class="k shs" role="status" style="margin:0"></span></div>
+<div class="seg" role="group" aria-label="AWS examples" id="awsamp" style="margin-bottom:8px"></div>
+<textarea class="cfa" id="awrule" rows="10" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="AWS WAF rule JSON"></textarea>
+<p class="foot">Paste one Statement or a full rule {Name, Priority, Statement, Action}. Supported: ByteMatch, RegexMatch, RegexPatternSetReference (patterns inline), SizeConstraint, IPSetReference (CIDRs inline as Addresses), And, Or, Not. GeoMatch, SQLi, XSS, rate-based and managed rule groups are not emulated. Body inspection is limited to the first 8 KB (the Application Load Balancer default). The emulator runs here only.</p>
+</section>
+<section class="pnl" data-m="cf">
 <div class="pth"><h2>Rule expression</h2><span class="grow" style="flex:1"></span><button class="btn shr" data-sh="cloudflare">Share link</button><span class="k shs" role="status" style="margin:0"></span><button class="btn" id="cfex">Reset to example</button></div>
 <p class="foot">Share link puts the expression and sample request in the link itself. Anyone with the link sees it; do not share real sensitive data.</p>
 <textarea class="cfa" id="cfrule" rows="6" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Cloudflare rule expression"></textarea>
@@ -1049,11 +1056,11 @@ nav.views{height:40px;width:100%}
 <p class="k">Every sub-expression, with the value it was tested against and whether it was true. All parts are evaluated, so you can see why a rule did or did not match.</p>
 <div class="scroll"><table><thead><tr><th>Expression</th><th>Result</th><th>Detail</th></tr></thead><tbody id="cftr"></tbody></table></div>
 </section>
-<section class="pnl">
+<section class="pnl" data-m="cf">
 <div class="pth"><h2>Field values from the sample request</h2></div>
 <div class="scroll"><table class="stack"><thead><tr><th>Field</th><th>Value</th></tr></thead><tbody id="cfrows"></tbody></table></div>
 </section>
-<section class="pnl" id="cfprobe">
+<section class="pnl" id="cfprobe" data-m="cf">
 <div class="pth"><h2>Send a real request</h2><button class="btn" id="cfsend">Send to my site</button></div>
 <p class="k">Sends the sample request above (method, URL, headers, body) from this site's server function to the target, then shows only the status and Cloudflare headers. The response body is never returned. Only https on port 443 hostnames, rate limited. Test only sites you own or are allowed to test.</p>
 <p class="k" id="cfpmsg" role="status" aria-live="polite" hidden></p>
@@ -2473,7 +2480,7 @@ function kDown(e){const view=(location.hash||'#workbench').slice(1).split('?')[0
  if(e.key==='Escape'&&$('#kbd').open){kClose();return}
  if(inField(e.target)||e.ctrlKey||e.metaKey||e.altKey)return;
  if(e.key==='?'){e.preventDefault();kOpen();return}
- if(e.key==='/'){e.preventDefault();const id=view==='learn'?'#lpat':view==='policy'?'#doc':view==='cloudflare'?'#cfrule':'#wpat';const el=$(id);if(el)el.focus();return}
+ if(e.key==='/'){e.preventDefault();const id=view==='learn'?'#lpat':view==='policy'?'#doc':view==='cloudflare'?(CF.mode==='aws'?'#awrule':'#cfrule'):'#wpat';const el=$(id);if(el)el.focus();return}
  if(view==='learn'&&D.tr&&(e.key==='ArrowRight'||e.key==='ArrowLeft')&&!e.target.closest('#debugger,input[type=range]')){e.preventDefault();dStop();dTo(D.i+(e.key==='ArrowRight'?1:-1));return}
  if(view==='learn'&&D.tr&&(e.key===' '||e.key==='Spacebar')&&!e.target.closest('button,a,[role=button]')){e.preventDefault();dPlay()}}
 
@@ -2850,9 +2857,133 @@ function cfEval(src,q){let P;try{P=cfParse(src)}catch(e){if(e&&e.msg!==undefined
  const out={warn,fields:R.f,R,trace:tr};
  try{out.v=bv(P.ast,0)}catch(e){if(e&&e.msg!==undefined)out.err=e;else throw e}
  return out}
+/* ---------- AWS WAF rule emulator (statement JSON, FieldToMatch, TextTransformations) ---------- */
+const AWHT={quot:'"',amp:'&',lt:'<',gt:'>',nbsp:'\xa0',nonbreakingspace:'\xa0',newline:'\n',tab:'\t',lcub:'{',lbrace:'{',verbar:'|',vert:'|',verticalline:'|',rcub:'}',rbrace:'}',excl:'!',num:'#',dollar:'$',percent:'%',percnt:'%',apos:"'",lpar:'(',rpar:')',ast:'*',midast:'*',plus:'+',comma:',',period:'.',sol:'/',colon:':',semi:';',equals:'=',quest:'?',tilde:'~',diacriticaltilde:'~',minus:'-',lsqb:'[',lbrack:'[',bsol:'\\',rsqb:']',rbrack:']',hat:'^',lowbar:'_',underbar:'_',grave:'`',diacriticalgrave:'`'};
+const awCp=n=>{try{return String.fromCodePoint(n)}catch(e){return''}};
+const awNorm=s=>{const lead=s[0]==='/',seg=s.split('/'),last=seg[seg.length-1],out=[];
+ for(const g of seg){if(g===''||g==='.')continue;if(g==='..'&&out.length&&out[out.length-1]!=='..')out.pop();else if(g==='..'&&lead){}else out.push(g)}
+ return(lead?'/':'')+out.join('/')+(out.length&&(last===''||last==='.'||last==='..')?'/':'')};
+const awB64=(s,ext)=>{if(ext)s=s.replace(/[^A-Za-z0-9+\/]/g,'');else s=s.replace(/=+$/,'');if(!/^[A-Za-z0-9+\/]*$/.test(s))s=s.replace(/[^A-Za-z0-9+\/].*$/,'');s=s.slice(0,s.length-s.length%4===1?s.length-1:s.length);
+ try{return atob(s)}catch(e){return''}};
+const AWT={NONE:s=>s,LOWERCASE:s=>s.replace(/[A-Z]+/g,c=>c.toLowerCase()),UPPERCASE:s=>s.replace(/[a-z]+/g,c=>c.toUpperCase()),
+ URL_DECODE:s=>cfUd(s,''),URL_DECODE_UNI:s=>cfUd(s,'u'),
+ HTML_ENTITY_DECODE:s=>s.replace(/&#x([0-9a-f]+);?/gi,(m,h)=>awCp(parseInt(h,16))||m).replace(/&#(\d+);?/g,(m,d)=>awCp(+d)||m).replace(/&([a-z]+);/gi,(m,n)=>AWHT[n.toLowerCase()]??m),
+ COMPRESS_WHITE_SPACE:s=>s.replace(/[\f\t\n\r\v\xa0 ]+/g,' '),
+ CMD_LINE:s=>s.replace(/[\\"'^]/g,'').replace(/[,;]/g,' ').replace(/ +/g,' ').replace(/ +(?=[\/(])/g,'').replace(/[A-Z]+/g,c=>c.toLowerCase()),
+ CMD_LINE_UNIX:s=>s.replace(/[\\"']/g,'').replace(/[\t\n\r\v\f]/g,' ').replace(/ +/g,' ').trim().replace(/[A-Z]+/g,c=>c.toLowerCase()),
+ CMD_LINE_WIN:s=>s.replace(/\^\r?\n/g,'').replace(/["'^`]/g,'').replace(/[\t\n\r\v\f]/g,' ').replace(/ +/g,' ').trim().replace(/[A-Z]+/g,c=>c.toLowerCase()).replace(/\\{2,}/g,'\\'),
+ BASE64_DECODE:s=>awB64(s,0),BASE64_DECODE_EXT:s=>awB64(s,1),
+ HEX_DECODE:s=>{const m=/^(?:[0-9a-f]{2})+/i.exec(s);return m?m[0].replace(/../g,h=>String.fromCharCode(parseInt(h,16))):''},
+ SQL_HEX_DECODE:s=>s.replace(/0x((?:[0-9a-f]{2})+)/gi,(m,h)=>h.replace(/../g,x=>String.fromCharCode(parseInt(x,16)))),
+ REMOVE_NULLS:s=>s.replace(/\0/g,''),REPLACE_NULLS:s=>s.replace(/\0/g,' '),
+ NORMALIZE_PATH:awNorm,NORMALIZE_PATH_WIN:s=>awNorm(s.replace(/\\/g,'/')),
+ TRIM:s=>s.trim(),TRIM_LEFT:s=>s.trimStart(),TRIM_RIGHT:s=>s.trimEnd(),REMOVE_WHITESPACE:s=>s.replace(/\s+/g,''),
+ REMOVE_COMMENTS_CHAR:s=>s.replace(/\/\*|\*\/|--|#/g,''),REPLACE_COMMENTS:s=>s.replace(/\/\*[\s\S]*?(?:\*\/|$)/g,' ')};
+const AWNOT=['CSS_DECODE','ESCAPE_SEQ_DECODE','JS_DECODE','JS_DECODE_EXT','MD5','SHA256','UTF8_TO_UNICODE'];
+const AWNO={GeoMatchStatement:'is not emulated (needs a country lookup the page cannot do offline)',SqliMatchStatement:'is not emulated (AWS uses its own SQL injection detection)',XssMatchStatement:'is not emulated (AWS uses its own XSS detection)',LabelMatchStatement:'is not emulated (labels come from other rules)',RateBasedStatement:'is not emulated (needs request history)',ManagedRuleGroupStatement:'is not emulated (the rules are AWS-managed)',RuleGroupReferenceStatement:'is not emulated (the rules live outside this JSON)',AsnMatchStatement:'is not emulated (needs an ASN lookup)'};
+const AWBODY=8192,AWPOS=['EXACTLY','STARTS_WITH','ENDS_WITH','CONTAINS','CONTAINS_WORD'],AWCMP=['EQ','NE','LE','LT','GE','GT'];
+function awJson(src){try{return{v:JSON.parse(src)}}catch(e){const m=/position (\d+)/.exec(e.message);return{err:{msg:'Invalid JSON: '+e.message.replace(/ in JSON at position.*/,''),pos:m?+m[1]:/end of|Unterminated/i.test(e.message)?src.length:0}}}}
+const awRxC=new Map();
+function awRx(s,W){const key=s;if(awRxC.has(key))return awRxC.get(key);let re;
+ const bad=(productCheck(s).find(p=>p.product==='AWS WAF regex set')||{issues:[]}).issues;
+ const no=bad.filter(i=>i.level==='no');if(no.length)throw{msg:'AWS WAF would reject this regular expression: '+no.map(i=>i.msg).join('; '),pos:-1};
+ bad.filter(i=>i.level!=='no').forEach(i=>W(i.msg));
+ let fl='';const m=/^\(\?([imsx]+)\)/.exec(s);let body=s;if(m){body=s.slice(m[0].length);fl=[...m[1]].filter(c=>'ims'.includes(c)).join('');if(m[1].includes('x'))W('The x flag is not emulated')}
+ try{re=new RegExp(body,fl)}catch(e){throw{msg:'The regular expression does not compile here: '+e.message,pos:-1}}
+ /* shortcut: PCRE run as JS RegExp; nested repetition is blocked because JS backtracking could freeze the page. Upgrade: run in the Runner. */
+ let st=0;try{st=wStatic(body).length}catch(e){}re.unsafe=!!st;awRxC.set(key,re);return re}
+function awEval(src,q){const warn=[],tr=[],W=m=>{if(!warn.some(x=>x.msg===m))warn.push({k:'warn',msg:m})},I=m=>{if(!warn.some(x=>x.msg===m))warn.push({k:'info',msg:m})};
+ const J=awJson(src);if(J.err)return{err:J.err,warn};let root=J.v,act='';
+ if(!root||typeof root!=='object'||Array.isArray(root))return{err:{msg:'Expected a JSON object: a Statement, or a full rule {Name, Priority, Statement, Action}',pos:0},warn};
+ if('Statement'in root){const a=root.Action;if(a&&typeof a==='object')act=Object.keys(a)[0]||'';root=root.Statement}
+ const R=cfReq(q),enc=new TextEncoder(),E=(msg,path)=>{throw{msg:(path?path+': ':'')+msg,pos:-1}};
+ const raw=(R.f['http.request.uri.query']||''),rawArgs=raw?raw.split('&').filter(Boolean).map(kv=>{const j=kv.indexOf('=');return j<0?[kv,'']:[kv.slice(0,j),kv.slice(j+1)]}):[];
+ const cookies=(R.H.cookie||[]).join(';').split(';').map(x=>x.trim()).filter(Boolean).map(kv=>{const j=kv.indexOf('=');return j<0?[kv,'']:[kv.slice(0,j),kv.slice(j+1)]});
+ const body=q.body||'',bb=enc.encode(body);
+ const tl=(x,d,note)=>{const e={d,x,v:null,note:note||''};tr.push(e);return e};
+ const pick=(pairs,scope,path)=>{if(scope&&!['ALL','KEY','VALUE'].includes(scope))E('MatchScope must be ALL, KEY or VALUE',path);const o=[];for(const[k,v]of pairs){if(scope!=='VALUE')o.push({k:'key '+k,v:k});if(scope!=='KEY')o.push({k:k,v})}return o};
+ const filt=(pairs,mp,ci,path)=>{if(!mp||typeof mp!=='object')E('MatchPattern is required (All, IncludedHeaders or ExcludedHeaders)',path);
+  const nm=x=>ci?x.trim().toLowerCase():x;if('All'in mp)return pairs;
+  const lst=mp.IncludedHeaders||mp.IncludedCookies||mp.ExcludedHeaders||mp.ExcludedCookies;if(!Array.isArray(lst))E('MatchPattern needs All, Included or Excluded names',path);
+  const set=new Set(lst.map(nm)),inc=!!(mp.IncludedHeaders||mp.IncludedCookies);return pairs.filter(([k])=>set.has(nm(k))===inc)};
+ const jsEls=(o,sc,inc)=>{const out=[],walk=n=>{if(n&&typeof n==='object'){for(const k of Array.isArray(n)?n.keys():Object.keys(n)){if(!Array.isArray(n)&&sc!=='VALUE')out.push({k:'key',v:String(k)});walk(n[k])}}else if(sc!=='KEY')out.push({k:'value',v:n===null?'null':String(n)})};
+  if(inc){for(const p of inc){let n=o,ok=true;for(const t of p.split('/').slice(1).map(x=>x.replace(/~1/g,'/').replace(/~0/g,'~'))){if(n&&typeof n==='object'&&t in n)n=n[t];else{ok=false;break}}if(ok)walk(n)}}else walk(o);return out};
+ const fld=(F,path)=>{if(!F||typeof F!=='object'||Array.isArray(F)||Object.keys(F).length!==1)E('FieldToMatch needs exactly one option, for example {"UriPath":{}}',path);
+  const t=Object.keys(F)[0],o=F[t]||{},p=path+'.'+t;let els=[],force;
+  const over=(n)=>{const oh=o.OversizeHandling||'CONTINUE';if(!['CONTINUE','MATCH','NO_MATCH'].includes(oh))E('OversizeHandling must be CONTINUE, MATCH or NO_MATCH',p);
+   if(n>AWBODY){I('Body inspection limit: '+AWBODY+' bytes here (the default for an Application Load Balancer and AppSync; CloudFront, API Gateway and others default to 16 KB; up to 64 KB if raised in the web ACL).');if(oh==='MATCH')force=true;else if(oh==='NO_MATCH')force=false;return true}return false};
+  const cut=()=>new TextDecoder().decode(bb.slice(0,AWBODY));
+  switch(t){
+   case'UriPath':els=[{k:'path',v:R.f['http.request.uri.path']}];break;
+   case'QueryString':if(raw)els=[{k:'query string',v:raw}];break;
+   case'Method':els=[{k:'method',v:R.f['http.request.method']}];break;
+   case'SingleQueryArgument':if(typeof o.Name!=='string'||!o.Name)E('SingleQueryArgument needs a Name',p);{const n=o.Name.toLowerCase();els=rawArgs.filter(([k])=>{try{return decodeURIComponent(k.replace(/\+/g,' ')).toLowerCase()===n}catch(e){return k.toLowerCase()===n}}).map(([k,v])=>({k:'arg '+k,v}))}break;
+   case'AllQueryArguments':els=rawArgs.map(([k,v])=>({k:'arg '+k,v}));break;
+   case'SingleHeader':if(typeof o.Name!=='string'||!o.Name)E('SingleHeader needs a Name',p);els=(R.H[o.Name.trim().toLowerCase()]||[]).map(v=>({k:'header '+o.Name,v}));break;
+   case'Headers':{const prs=[];for(const k in R.H)for(const v of R.H[k])prs.push([k,v]);els=pick(filt(prs,o.MatchPattern,1,p),o.MatchScope,p);if(!o.MatchScope)E('MatchScope is required (ALL, KEY or VALUE)',p);break}
+   case'Cookies':if(!o.MatchScope)E('MatchScope is required (ALL, KEY or VALUE)',p);els=pick(filt(cookies,o.MatchPattern,0,p),o.MatchScope,p);break;
+   case'Body':if(body){els=[{k:'body',v:over(bb.length)?cut():body}]}break;
+   case'JsonBody':{if(!o.MatchScope||!o.MatchPattern)E('MatchScope and MatchPattern are required',p);if(!body)break;const big=over(bb.length),txt=big?cut():body;let J2;try{J2=JSON.parse(txt)}catch(e){J2=undefined}
+    if(J2===undefined||typeof J2!=='object'){const fb=o.InvalidFallbackBehavior;if(fb==='MATCH')force=true;else if(fb==='NO_MATCH')force=false;else if(fb==='EVALUATE_AS_STRING')els=[{k:'body as text',v:txt}];else I('The body is not parseable JSON; with no InvalidFallbackBehavior AWS inspects up to the parse error. Here nothing is inspected.');break}
+    const mp=o.MatchPattern;els=jsEls(J2,o.MatchScope,'IncludedPaths'in mp?mp.IncludedPaths:null);break}
+   case'HeaderOrder':case'JA3Fingerprint':case'JA4Fingerprint':case'UriFragment':E(t+' is not emulated',p);
+   default:E('Unknown FieldToMatch option "'+t+'". Supported: UriPath, QueryString, SingleQueryArgument, AllQueryArguments, SingleHeader, Headers, Method, Body, Cookies, JsonBody',p)}
+  return{t,els,force}};
+ const txs=(L,path)=>{if(!Array.isArray(L)||!L.length){W(path+': TextTransformations is missing; AWS requires at least one (use NONE). Treated as NONE.');return[]}
+  return L.map((x,i)=>{if(!x||typeof x.Type!=='string'||!Number.isInteger(x.Priority))E('each transformation needs an integer Priority and a Type',path+'['+i+']');
+   if(AWNOT.includes(x.Type)){W(x.Type+' is not emulated here; it is treated as NONE');return{...x,f:AWT.NONE,na:1}}
+   if(!AWT[x.Type])E('Unknown transformation type "'+x.Type+'"',path+'['+i+']');return{...x,f:AWT[x.Type]}}).sort((a,b)=>a.Priority-b.Priority)};
+ const shown=v=>cfFmt(typeof v==='string'?v:String(v));
+ /* shared flow for the match statements: pick the elements, transform each, test each; the statement is true when any element matches. */
+ const match=(label,n,d,path,test,extra)=>{const e=tl(label,d),f=fld(n.FieldToMatch,path+'.FieldToMatch'),T=txs(n.TextTransformations,path+'.TextTransformations');
+  if(f.force!==undefined){e.note='oversize or invalid body handling decided this ('+(f.force?'MATCH':'NO_MATCH')+')';return e.v=f.force}
+  if(!f.els.length){e.note='the sample request has no '+f.t+' to inspect; AWS treats a missing component as no match';return e.v=false}
+  let any=false;f.els.slice(0,25).forEach(el=>{let v=el.v;tl(el.k+' = '+shown(v),d+1);
+   for(const t of T){const nv=t.f(v);tl((t.na?'(not emulated) ':'')+t.Type+' (priority '+t.Priority+') gives '+shown(nv),d+2).note=nv===v?'unchanged':'';v=nv}
+   const r=test(v),row=tl('test on '+shown(v),d+1,extra?extra(v):'');row.v=r;if(r)any=true});
+  if(f.els.length>25)e.note=(f.els.length)+' elements, first 25 shown';return e.v=any};
+ const st=(node,d,path)=>{if(!node||typeof node!=='object'||Array.isArray(node)||Object.keys(node).length!==1)E('a statement must be an object with exactly one statement type, for example {"ByteMatchStatement":{...}}',path);
+  const t=Object.keys(node)[0],n=node[t],p=path+'.'+t;if(!n||typeof n!=='object')E('the statement body must be an object',p);
+  if(AWNO[t])E(t+' '+AWNO[t],p);
+  switch(t){
+  case'AndStatement':case'OrStatement':{if(!Array.isArray(n.Statements)||!n.Statements.length)E('Statements must be a list of statements',p);if(n.Statements.length<2)W(p+': AWS requires at least 2 statements here');
+   const e=tl(t,d),r=n.Statements.map((s,i)=>st(s,d+1,p+'.Statements['+i+']'));e.note=r.map((x,i)=>'#'+(i+1)+' '+x).join(', ');return e.v=t==='AndStatement'?r.every(Boolean):r.some(Boolean)}
+  case'NotStatement':{const e=tl(t,d),r=st(n.Statement,d+1,p+'.Statement');return e.v=!r}
+  case'ByteMatchStatement':{const pc=n.PositionalConstraint;if(!AWPOS.includes(pc))E('PositionalConstraint must be one of '+AWPOS.join(', '),p);
+   let s=n.SearchString;if(typeof s!=='string'&&typeof n.SearchStringBase64==='string'){try{s=new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(atob(n.SearchStringBase64),c=>c.charCodeAt(0)))}catch(e){E('SearchStringBase64 is not valid base64 text',p)}}
+   if(typeof s!=='string'||!s)E('SearchString (plain text here) or SearchStringBase64 is required',p);
+   if(n.SearchString!==undefined)I('SearchString is read as plain text. The raw AWS API expects it base64 encoded; use SearchStringBase64 to paste that form.');
+   if(pc==='CONTAINS_WORD'&&!/^\w+$/.test(s))E('CONTAINS_WORD needs a SearchString of letters, digits and underscore only',p);
+   const wd=c=>/\w/.test(c),f={EXACTLY:v=>v===s,STARTS_WITH:v=>v.startsWith(s),ENDS_WITH:v=>v.endsWith(s),CONTAINS:v=>v.includes(s),CONTAINS_WORD:v=>{for(let i=v.indexOf(s);i>=0;i=v.indexOf(s,i+1))if(!(i>0&&wd(v[i-1]))&&!(i+s.length<v.length&&wd(v[i+s.length])))return true;return false}}[pc];
+   return match('ByteMatchStatement '+pc+' '+shown(s),n,d,p,f)}
+  case'RegexMatchStatement':case'RegexPatternSetReferenceStatement':{let L;
+   if(t==='RegexMatchStatement'){if(typeof n.RegexString!=='string'||!n.RegexString)E('RegexString is required',p);L=[n.RegexString]}
+   else{L=Array.isArray(n.RegularExpressions)?n.RegularExpressions.map(x=>x&&x.RegexString):Array.isArray(n.Patterns)?n.Patterns:null;if(!L||!L.length||L.some(x=>typeof x!=='string'||!x))E('the pattern set is external (ARN), so paste its patterns inline as "RegularExpressions":[{"RegexString":"..."}] or "Patterns":["..."]',p)}
+   const rx=L.map(x=>awRx(x,m=>W(p+': '+m)));
+   return match(t+' '+L.map(shown).join(' | '),n,d,p,v=>rx.some(re=>{if(v.length>AWBODY)throw{msg:'The value is over '+AWBODY+' bytes: not tested here',pos:-1};
+    if(re.unsafe&&v.length>18)throw{msg:'Not run: this pattern has nested repetition that could freeze the page in JavaScript',pos:-1};re.lastIndex=0;return re.test(v)}))}
+  case'SizeConstraintStatement':{if(!AWCMP.includes(n.ComparisonOperator))E('ComparisonOperator must be one of '+AWCMP.join(', '),p);if(!Number.isInteger(n.Size)||n.Size<0)E('Size must be a whole number of bytes, 0 or more',p);
+   const f={EQ:(a,b)=>a===b,NE:(a,b)=>a!==b,LE:(a,b)=>a<=b,LT:(a,b)=>a<b,GE:(a,b)=>a>=b,GT:(a,b)=>a>b}[n.ComparisonOperator];
+   return match('SizeConstraintStatement '+n.ComparisonOperator+' '+n.Size,n,d,p,v=>f(enc.encode(v).length,n.Size),v=>'size = '+enc.encode(v).length+' bytes')}
+  case'IPSetReferenceStatement':{if(!Array.isArray(n.Addresses)||!n.Addresses.length)E('the IP set is external (ARN), so paste its CIDRs inline as "Addresses":["198.51.100.0/24"]',p);
+   const L=n.Addresses.map(a=>{const r=typeof a==='string'?cfIp(a.trim()):null;if(!r)E('"'+a+'" is not a valid IPv4 or IPv6 address or CIDR',p);return r}),e=tl(t+' '+n.Addresses.join(', '),d);let ip=R.ip,src='client IP';
+   const fc=n.IPSetForwardedIPConfig;
+   if(fc){if(!['MATCH','NO_MATCH'].includes(fc.FallbackBehavior)||!['FIRST','LAST','ANY'].includes(fc.Position)||typeof fc.HeaderName!=='string')E('IPSetForwardedIPConfig needs HeaderName, Position (FIRST, LAST, ANY) and FallbackBehavior (MATCH, NO_MATCH)',p);
+    const ips=(R.H[fc.HeaderName.toLowerCase()]||[]).join(',').split(',').map(x=>x.trim()).filter(Boolean).map(cfIp);src=fc.HeaderName;
+    if(!ips.length||ips.includes(null)){e.note=fc.HeaderName+' is missing or has an invalid address; fallback '+fc.FallbackBehavior;return e.v=fc.FallbackBehavior==='MATCH'}
+    const hit=(a)=>L.some(r=>cfInIp(r,a));e.note=src+' = '+fc.Position+' of '+ips.length+' address(es)';return e.v=fc.Position==='ANY'?ips.some(hit):hit(ips[fc.Position==='FIRST'?0:ips.length-1])}
+   if(!ip)E('the sample Client IP '+JSON.stringify(R.ipraw)+' is not a valid IPv4 or IPv6 address',p);
+   e.note=src+' = '+R.ipraw;return e.v=L.some(r=>cfInIp(r,ip))}
+  default:E('Unknown statement type "'+t+'". Supported: ByteMatchStatement, RegexMatchStatement, RegexPatternSetReferenceStatement, SizeConstraintStatement, IPSetReferenceStatement, AndStatement, OrStatement, NotStatement',path)}};
+ const out={warn,trace:tr,act};try{out.v=st(root,0,'Statement')}catch(e){if(e&&e.msg!==undefined)out.err=e;else throw e}
+ return out}
 /* ---------- Cloudflare rules view ---------- */
 const CFKEY='dlp-lab-cf-v1';
-const CFDEF=()=>({rule:'(http.request.uri.path contains "/admin" and not ip.src in {10.0.0.0/8}) or http.user_agent matches "(?i)sqlmap"',method:'GET',url:'https://www.example.com/admin/login?id=1',hdr:'User-Agent: sqlmap/1.7.2\nAccept: */*',ip:'203.0.113.9',body:''});
+const AWEX={sqlmap:['Scanner user-agent, not internal','{"Name":"block-scanner","Priority":1,"Statement":{"AndStatement":{"Statements":[{"RegexMatchStatement":{"RegexString":"sqlmap|nikto","FieldToMatch":{"SingleHeader":{"Name":"user-agent"}},"TextTransformations":[{"Priority":0,"Type":"LOWERCASE"}]}},{"NotStatement":{"Statement":{"IPSetReferenceStatement":{"Addresses":["10.0.0.0/8"]}}}}]}},"Action":{"Block":{}}}'],
+ trav:['Path traversal in query','{"ByteMatchStatement":{"SearchString":"../","FieldToMatch":{"QueryString":{}},"PositionalConstraint":"CONTAINS","TextTransformations":[{"Priority":0,"Type":"URL_DECODE"},{"Priority":1,"Type":"LOWERCASE"}]}}'],
+ size:['Large body','{"SizeConstraintStatement":{"FieldToMatch":{"Body":{"OversizeHandling":"CONTINUE"}},"ComparisonOperator":"GT","Size":20,"TextTransformations":[{"Priority":0,"Type":"NONE"}]}}']};
+const AWDEF=AWEX.sqlmap[1];
+const CFDEF=()=>({rule:'(http.request.uri.path contains "/admin" and not ip.src in {10.0.0.0/8}) or http.user_agent matches "(?i)sqlmap"',method:'GET',url:'https://www.example.com/admin/login?id=1',hdr:'User-Agent: sqlmap/1.7.2\nAccept: */*',ip:'203.0.113.9',body:'',mode:'cf',aws:AWDEF});
 const CFS={scanner:{n:'Scanner on /admin',method:'GET',url:'https://www.example.com/admin/login?id=1',hdr:'User-Agent: sqlmap/1.7.2\nAccept: */*',ip:'203.0.113.9',body:''},
  browser:{n:'Normal visitor',method:'GET',url:'https://www.example.com/products?page=2&sort=price',hdr:'User-Agent: Mozilla/5.0 (X11; Linux x86_64) Firefox/126.0\nAccept: text/html\nReferer: https://www.example.com/\nCookie: session=abc123',ip:'198.51.100.7',body:''},
  internal:{n:'Internal admin',method:'GET',url:'https://www.example.com/admin/',hdr:'User-Agent: curl/8.4.0',ip:'10.1.2.3',body:''},
@@ -2860,18 +2991,20 @@ const CFS={scanner:{n:'Scanner on /admin',method:'GET',url:'https://www.example.
  traversal:{n:'Path traversal',method:'GET',url:'http://www.example.com/download?file=..%2F..%2Fetc%2Fpasswd',hdr:'User-Agent: python-requests/2.31',ip:'192.0.2.44',body:''}};
 let CF=CFDEF(),cfT;
 const cfSave=()=>{if(noSave)return;try{localStorage.setItem(CFKEY,JSON.stringify(CF))}catch(e){}};
-const CFIDS={rule:'#cfrule',method:'#cfmeth',url:'#cfurl',hdr:'#cfhdr',ip:'#cfip',body:'#cfbody'};
-function cfRun(){clearTimeout(cfT);const r=cfEval(CF.rule,CF),vh=$('#cfvh'),dot=$('#cfdot');let s='',sm=r.err?'':r.v?'The rule expression is true for this request, so its action would run.':'The rule expression is false for this request, so it would not run.';
+const CFIDS={rule:'#cfrule',aws:'#awrule',method:'#cfmeth',url:'#cfurl',hdr:'#cfhdr',ip:'#cfip',body:'#cfbody'};
+function cfRun(){clearTimeout(cfT);const aw=CF.mode==='aws',T=aw?CF.aws:CF.rule,r=aw?awEval(T,CF):cfEval(T,CF),vh=$('#cfvh'),dot=$('#cfdot');let s='',sm=r.err?'':aw?(r.v?'The statement matches this request'+(r.act?', so the '+r.act+' action would apply.':'.'):'The statement does not match this request, so the rule would not run.'):r.v?'The rule expression is true for this request, so its action would run.':'The rule expression is false for this request, so it would not run.';
  const w=r.warn.filter(x=>x.k==='warn'),inf=r.warn.filter(x=>x.k!=='warn');
  vh.textContent=r.err?'ERROR':r.v?'MATCH':'NO MATCH';vh.className='vh '+(r.err||r.v?'hit':'good');dot.className='dot '+(r.err||r.v?'hit':'good');
- if(r.err){const L=CF.rule.slice(0,r.err.pos).split('\n'),ls=L.slice(0,-1).join('\n').length+(L.length>1?1:0),line=CF.rule.slice(ls).split('\n')[0];
+ if(r.err&&r.err.pos<0)sm='Error: '+r.err.msg;
+ else if(r.err){const L=T.slice(0,r.err.pos).split('\n'),ls=L.slice(0,-1).join('\n').length+(L.length>1?1:0),line=T.slice(ls).split('\n')[0];
   sm='Error at position '+r.err.pos+': '+r.err.msg;s=line+'\n'+' '.repeat(r.err.pos-ls)+'^'}
  $('#cfvs').textContent=sm;$('#cfcaret').textContent=s;$('#cfcaret').hidden=!s;
  $('#cfwarn').innerHTML=w.map(x=>'<li class="cfw">Warning: '+esc(x.msg)+'</li>').join('')+inf.map(x=>'<li class="k">'+esc(x.msg)+'</li>').join('');
- const R0=r.R||cfReq(CF),fm=Object.assign({},R0.f,{'http.request.headers':Object.keys(R0.H).length?R0.H:'(none)','http.request.uri.args':Object.keys(R0.A).length?R0.A:'(none)','ip.src':CF.ip});
+ const R0=cfReq(CF),fm=Object.assign({},R0.f,{'http.request.headers':Object.keys(R0.H).length?R0.H:'(none)','http.request.uri.args':Object.keys(R0.A).length?R0.A:'(none)','ip.src':CF.ip});
  $('#cfrows').innerHTML=Object.keys(CFFLD).map(k=>'<tr><td><code>'+k+'</code></td><td class="v">'+esc(typeof fm[k]==='object'&&!Array.isArray(fm[k])?JSON.stringify(fm[k]):cfFmt(fm[k]))+'</td></tr>').join('');
  $('#cftr').innerHTML=(r.trace||[]).map(e=>'<tr><td class="v" style="padding-left:'+(e.d*18)+'px" title="'+esc(e.x)+'">'+esc(e.x.length>110?e.x.slice(0,110)+'...':e.x)+'</td><td><span class="pill '+(e.v?'g':'')+'"><b>'+(e.v===null?'-':e.v)+'</b></span></td><td>'+esc(e.note)+'</td></tr>').join('')||'<tr><td colspan="3" class="empty">'+(r.err?'Nothing was evaluated: fix the error above.':'')+'</td></tr>'}
-function cfFill(){for(const k in CFIDS)$(CFIDS[k]).value=CF[k]}
+function cfMode(m){CF.mode=m;$$('[data-m]').forEach(x=>x.hidden=x.dataset.m!==m);$$('[data-cm]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.cm===m))}
+function cfFill(){for(const k in CFIDS)$(CFIDS[k]).value=CF[k];cfMode(CF.mode)}
 function cfProbe(){const b=$('#cfsend'),m=$('#cfpmsg'),t=$('#cfptab'),say=x=>{m.textContent=x;m.hidden=!x},off='Live probe is not enabled on this deployment. Run it locally: npm run probe:local';
  const headers={};CF.hdr.split('\n').forEach(l=>{const k=l.indexOf(':');if(k>0)headers[l.slice(0,k).trim()]=l.slice(k+1).trim()});
  b.disabled=true;t.hidden=true;say('Sending...');
@@ -2884,8 +3017,11 @@ function startCF(d){if(d&&typeof d==='object'){const f=CFDEF();for(const k in f)
  try{const o=JSON.parse(localStorage.getItem(CFKEY)||'null');if(o&&typeof o==='object'){const f=CFDEF();for(const k in f)if(typeof o[k]===typeof f[k])CF[k]=o[k]}}catch(e){}
  $('#cfsamp').innerHTML=Object.keys(CFS).map(k=>'<button data-cs="'+k+'">'+CFS[k].n+'</button>').join('');
  cfFill();for(const k in CFIDS)$(CFIDS[k]).addEventListener('input',e=>{CF[k]=e.target.value;cfSave();clearTimeout(cfT);cfT=setTimeout(cfRun,120)});
- $('#cfsamp').addEventListener('click',e=>{const b=e.target.closest('[data-cs]');if(!b)return;const s=CFS[b.dataset.cs];for(const k in CFIDS)if(k!=='rule')CF[k]=s[k];cfFill();cfSave();cfRun()});
- $('#cfex').addEventListener('click',()=>{CF.rule=CFDEF().rule;cfFill();cfSave();cfRun()});$('#cfsend').addEventListener('click',cfProbe);cfRun()}
+ $('#cfsamp').addEventListener('click',e=>{const b=e.target.closest('[data-cs]');if(!b)return;const s=CFS[b.dataset.cs];for(const k in CFIDS)if(k!=='rule'&&k!=='aws')CF[k]=s[k];cfFill();cfSave();cfRun()});
+ $('#cfex').addEventListener('click',()=>{CF.rule=CFDEF().rule;cfFill();cfSave();cfRun()});
+ $('#awsamp').innerHTML=Object.keys(AWEX).map(k=>'<button data-ae="'+k+'">'+AWEX[k][0]+'</button>').join('');
+ $('#awsamp').addEventListener('click',e=>{const b=e.target.closest('[data-ae]');if(!b)return;CF.aws=AWEX[b.dataset.ae][1];cfFill();cfSave();cfRun()});
+ $('#cfmode').addEventListener('click',e=>{const b=e.target.closest('[data-cm]');if(!b)return;cfMode(b.dataset.cm);cfSave();location.hash=b.dataset.cm==='aws'?'#waf-aws':'#cloudflare';cfRun()});$('#cfsend').addEventListener('click',cfProbe);cfRun()}
 
 /* ================= shareable links: state in the URL fragment, no server ================= */
 const SH_MAX=65536,SH_URL=88000;
@@ -2913,6 +3049,8 @@ const shCF=o=>{o=shO(o);const r={};
  if('hdr'in o)r.hdr=shLn(o.hdr,100);
  if('ip'in o)r.ip=shS(o.ip,64);
  if('body'in o)r.body=shS(o.body,20000);
+ if('mode'in o)r.mode=shIn(o.mode,{cf:1,aws:1});
+ if('aws'in o)r.aws=shS(o.aws,20000);
  return r};
 const shPol=o=>{o=shO(o);const r={s:{}},s=r.s;
  if('text'in o)s.text=shS(o.text,60000);
@@ -2930,7 +3068,7 @@ const shPol=o=>{o=shO(o);const r={s:{}},s=r.s;
  return r};
 const SHV={workbench:{chk:shWB,get:()=>({src:WB.src,fl:WB.fl,val:WB.val,text:WB.text,yes:WB.yes,no:WB.no}),
   put:r=>{Object.assign(WB,WDEF(),r);wSync()}},
- cloudflare:{chk:shCF,get:()=>({rule:CF.rule,method:CF.method,url:CF.url,hdr:CF.hdr,ip:CF.ip,body:CF.body}),
+ cloudflare:{chk:shCF,get:()=>({rule:CF.rule,method:CF.method,url:CF.url,hdr:CF.hdr,ip:CF.ip,body:CF.body,mode:CF.mode,aws:CF.aws}),
   put:r=>{Object.assign(CF,CFDEF(),r);cfFill();cfRun()}},
  policy:{chk:shPol,get:()=>({text:S.text,act:S.act,mask:S.mask,uniq:S.uniq,win:S.win,
    det:Object.fromEntries(DET.filter(x=>S.det[x.id].on).map(x=>{const c=S.det[x.id];return[x.id,{min:c.min,kw:c.kw,words:c.words,allow:c.allow||''}]})),
@@ -2964,7 +3102,7 @@ function shStart(){
 
 /* ================= views ================= */
 const VIEWS=['workbench','learn','policy','cloudflare'];
-function route(){const h=(location.hash||'').slice(1).split('/')[0];const v=VIEWS.includes(h)?h:h==='debugger'?'learn':'workbench';
+function route(){let h=(location.hash||'').slice(1).split('/')[0];if(h==='waf-aws'){h='cloudflare';if(CF.mode!=='aws'){cfMode('aws');cfRun()}}else if(h==='cloudflare'&&!/\/s=/.test(location.hash)&&CF.mode!=='cf'){cfMode('cf');cfRun()}const v=VIEWS.includes(h)?h:h==='debugger'?'learn':'workbench';
  $$('[data-view]').forEach(x=>x.hidden=x.id!=='v-'+v);
  VIEWS.forEach(n=>{const a=$('#nv-'+n);if(n===v)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
  if(v==='policy'){size();draw()}if(v==='workbench'){wSize();wpf.fit()}if(v==='learn'){lpf.fit();dpf.fit()}}

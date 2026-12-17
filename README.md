@@ -56,8 +56,10 @@ Ten lessons from exact text to checksums, plus a **step-through debugger** that 
 
 ![Step-through](docs/images/step-through.webp)
 
-### Cloudflare rules
+### WAF rules (Cloudflare and AWS WAF)
 Paste a Cloudflare WAF custom rule expression and a sample request to see whether it matches and why: field values, a true/false trace for every sub-expression, error positions, and warnings for `matches` patterns the Rust regex engine would reject. The emulator is offline; the optional Send a real request panel is described under Live checks.
+
+Switch to AWS WAF (`#waf-aws`) to paste an AWS WAF rule or statement JSON and test it against the same sample request: statements, field to match and text transformations are traced step by step (GeoMatch, SQLi, XSS, rate-based and managed groups are not emulated).
 
 ### Policy simulator
 Paste text or **drop a file** and see what a full DLP rule would count, filter or block: 11 built-in detectors (cards, Aadhaar, PAN, GSTIN, IFSC, Indian mobile, email, SSN, cloud keys, JWTs, private keys), thresholds, keyword proximity, unique counting, allowed internal domains, your own detector, redacted copy, CSV export and a neutral policy JSON you can map to your DLP product. It can also emulate Zscaler ZIA custom dictionaries (patterns and phrases, count all or unique, proximity) and engine expressions such as `(D1.S > 2) AND NOT (D2.S > 0)`. A Microsoft Purview panel emulates a custom sensitive information type (confidence levels, proximity, supporting elements) and copies the rule package XML.

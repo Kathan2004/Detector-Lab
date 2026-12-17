@@ -398,7 +398,7 @@ await test('share link round-trips the Cloudflare rule and sample request', asyn
   await p.goto(BASE + '#cloudflare'); await p.waitForTimeout(600);
   await p.fill('#cfrule', 'http.host eq "shared.example.org"'); await p.fill('#cfurl', 'https://shared.example.org/x?y=1'); await p.fill('#cfip', '192.0.2.77');
   await p.waitForTimeout(400);
-  const link = await shareLink(p, '[data-sh=cloudflare]');
+  const link = await shareLink(p, '[data-m=cf] .shr');
   expect(link.includes('#cloudflare/s='), 'link shape');
   const q = await openShared(link);
   try {
@@ -408,6 +408,62 @@ await test('share link round-trips the Cloudflare rule and sample request', asyn
     expect(await stored(q, 'dlp-lab-cf-v1') === null, 'shared state was saved without an edit');
     expect(await q.evaluate(() => location.hash.startsWith('#cloudflare/')) && await q.isVisible('#v-cloudflare'), 'routing broke on the share fragment');
   } finally { await q.context().close(); }
+});
+
+// ---- AWS WAF mode ----
+const awSet = async (p, rule, req) => {
+  await p.goto(BASE + '#waf-aws'); await p.waitForTimeout(400);
+  if (req) { for (const [id, v] of Object.entries(req)) await p.fill(id, v); }
+  await p.fill('#awrule', typeof rule === 'string' ? rule : JSON.stringify(rule)); await p.waitForTimeout(400);
+};
+const BM = { ByteMatchStatement: { SearchString: '<script', FieldToMatch: { QueryString: {} }, PositionalConstraint: 'CONTAINS',
+  TextTransformations: [{ Priority: 1, Type: 'LOWERCASE' }, { Priority: 0, Type: 'URL_DECODE' }] } };
+await test('aws waf: ByteMatch CONTAINS with URL_DECODE then LOWERCASE matches an encoded mixed-case attack, not a benign request', async p => {
+  await awSet(p, BM, { '#cfurl': 'https://www.example.com/s?q=%3CScRiPt%3Ealert(1)' });
+  expect(await p.innerText('#cfvh') === 'MATCH', 'attack should match: ' + await p.innerText('#cfvs'));
+  expect((await p.innerText('#cftr')).includes('URL_DECODE'), 'trace should list the transformations');
+  await p.fill('#cfurl', 'https://www.example.com/s?q=shoes'); await p.waitForTimeout(400);
+  expect(await p.innerText('#cfvh') === 'NO MATCH', 'benign should not match');
+});
+await test('aws waf: RegexMatch on SingleHeader user-agent', async p => {
+  await awSet(p, { RegexMatchStatement: { RegexString: 'sqlmap/\\d', FieldToMatch: { SingleHeader: { Name: 'User-Agent' } }, TextTransformations: [{ Priority: 0, Type: 'NONE' }] } }, { '#cfhdr': 'User-Agent: sqlmap/1.7.2' });
+  expect(await p.innerText('#cfvh') === 'MATCH', 'ua should match');
+  await p.fill('#cfhdr', 'User-Agent: Mozilla/5.0'); await p.waitForTimeout(400);
+  expect(await p.innerText('#cfvh') === 'NO MATCH', 'browser ua should not match');
+});
+await test('aws waf: NOT(IPSet) with CIDR', async p => {
+  await awSet(p, { NotStatement: { Statement: { IPSetReferenceStatement: { Addresses: ['10.0.0.0/8'] } } } }, { '#cfip': '10.1.2.3' });
+  expect(await p.innerText('#cfvh') === 'NO MATCH', 'internal ip is inside the set, NOT is false');
+  await p.fill('#cfip', '203.0.113.9'); await p.waitForTimeout(400);
+  expect(await p.innerText('#cfvh') === 'MATCH', 'outside ip should match NOT');
+});
+await test('aws waf: SizeConstraint on body', async p => {
+  await awSet(p, { SizeConstraintStatement: { FieldToMatch: { Body: { OversizeHandling: 'CONTINUE' } }, ComparisonOperator: 'GT', Size: 10, TextTransformations: [{ Priority: 0, Type: 'NONE' }] } }, { '#cfbody': '0123456789ABC' });
+  expect(await p.innerText('#cfvh') === 'MATCH', 'body of 13 bytes is over 10');
+  await p.fill('#cfbody', 'short'); await p.waitForTimeout(400);
+  expect(await p.innerText('#cfvh') === 'NO MATCH', 'short body should not match');
+});
+await test('aws waf: invalid JSON shows a position, unknown statements and a long regex are explained', async p => {
+  await awSet(p, '{"ByteMatchStatement": {');
+  expect(await p.innerText('#cfvh') === 'ERROR' && /Error at position \d+: Invalid JSON/.test(await p.innerText('#cfvs')), 'json position: ' + await p.innerText('#cfvs'));
+  await p.fill('#awrule', '{"FooStatement":{}}'); await p.waitForTimeout(400);
+  expect(/Unknown statement type "FooStatement"/.test(await p.innerText('#cfvs')), 'unknown: ' + await p.innerText('#cfvs'));
+  await p.fill('#awrule', '{"GeoMatchStatement":{"CountryCodes":["US"]}}'); await p.waitForTimeout(400);
+  expect(/not emulated/.test(await p.innerText('#cfvs')), 'geo: ' + await p.innerText('#cfvs'));
+  await p.fill('#awrule', JSON.stringify({ RegexMatchStatement: { RegexString: 'a'.repeat(201), FieldToMatch: { UriPath: {} }, TextTransformations: [{ Priority: 0, Type: 'NONE' }] } })); await p.waitForTimeout(400);
+  expect(/AWS WAF would reject/.test(await p.innerText('#cfvs')) && /200/.test(await p.innerText('#cfvs')), 'regex cap: ' + await p.innerText('#cfvs'));
+});
+await test('aws waf: share link round-trips the AWS mode', async p => {
+  await awSet(p, BM, { '#cfurl': 'https://shared.example.org/s?q=%3Cscript%3E' });
+  const link = await shareLink(p, '[data-m=aws] .shr');
+  const q = await openShared(link);
+  try {
+    expect(await q.isVisible('#awrule') && (await q.inputValue('#awrule')).includes('ByteMatchStatement') && await q.inputValue('#cfurl') === 'https://shared.example.org/s?q=%3Cscript%3E', 'AWS state not restored');
+    expect(await q.textContent('#cfvh') === 'MATCH', 'shared AWS rule did not evaluate');
+    expect(await q.isHidden('#cfrule'), 'Cloudflare editor should be hidden in AWS mode');
+  } finally { await q.context().close(); }
+  const r = await page(); await r.goto(BASE + '#cloudflare'); await r.waitForTimeout(400);
+  try { expect(await r.isVisible('#cfrule') && await r.isHidden('#awrule'), 'Cloudflare stays the default'); } finally { await r.context().close(); }
 });
 
 await test('share link round-trips the policy simulator with a temporary custom detector and the Zscaler and Purview panels', async p => {
