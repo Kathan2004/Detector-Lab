@@ -131,7 +131,7 @@ node cli/live-check.mjs zia --find <runId> --since 60
 ```
 
 Honest limits:
-- The traffic leaves your machine, so it passes through whatever proxy or agent you run. Zscaler Client Connector tunnel mode needs nothing; a proxy needs `HTTPS_PROXY` plus `NODE_USE_ENV_PROXY=1`.
+- The traffic leaves your machine, so it passes through whatever proxy or agent you run. Zscaler Client Connector tunnel mode needs nothing; a proxy needs `HTTPS_PROXY` plus `NODE_USE_ENV_PROXY=1`. With `NODE_USE_ENV_PROXY=1` also set `NO_PROXY=api.cloudflare.com,<your ZWA host>` (for example `api.us1.zsworkflow.net`) so the Cloudflare token and ZWA keys do not pass through a TLS-inspecting proxy.
 - Cloudflare firewall events exist only when a rule matched. "No event" means allowed, or the token cannot read events.
 - ZWA can take minutes to index an incident. A matching Zscaler test creates a real incident; `zia --close <id>` resolves it as a false positive after asking.
 

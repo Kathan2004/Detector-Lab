@@ -9,10 +9,9 @@ const OUT = process.env.BUILD_OUT || 'dist';
 const html = readFileSync(SRC, 'utf8');
 
 // Guard: the app must stay self-contained. No remote scripts, styles, fonts or fetches.
-const remote = html.match(/<(script|link|img|iframe)[^>]+(src|href)=["']https?:\/\/[^"']+/gi) || [];
-const allowedLinks = remote.filter(t => !/^<a/i.test(t) && !/id="srclink"/.test(t));
-if (allowedLinks.length) {
-  console.error('Remote resource found, the app must not load anything from the network:\n' + allowedLinks.join('\n'));
+const remote = html.match(/<(?:(?:script|img|iframe|embed|source|video|audio|input|object)\b[^>]*\b(?:src|data)|link\b[^>]*\bhref|form\b[^>]*\baction|a\b[^>]*\bping)\s*=\s*["']?(?:https?:)?\/\/[^"'\s>]*/gi) || [];
+if (remote.length) { // plain <a href> links (the GitHub source link) are not resource loads and stay allowed
+  console.error('Remote resource found, the app must not load anything from the network:\n' + remote.join('\n'));
   process.exit(1);
 }
 // The only allowed network call: one fetch to this site's own probe function (the "Send to my site" button).
@@ -21,7 +20,8 @@ if (html.split(PROBE_CALL).length > 2) {
   console.error('More than one call to the probe function. Only a single fetch is allowed.');
   process.exit(1);
 }
-if (/\bfetch\(|XMLHttpRequest|navigator\.sendBeacon|new WebSocket/.test(html.replace(PROBE_CALL, ''))) {
+const NET = /\bfetch\s*\(|\[\s*['\"`]fetch['\"`]\s*\]|XMLHttpRequest|sendBeacon|\b(?:WebSocket|EventSource|RTCPeerConnection)\b|\bnew\s+Request\b|(?<![\w.])import\s*\(|\bwindow\.open\b|\blocation\s*=(?!=)|\blocation\.(?:href|assign|replace)\b|\b(?:window|document|top|self|parent)\.location\b/;
+if (NET.test(html.replace(PROBE_CALL, ''))) {
   console.error('Network API found in the app. The only allowed call is the one fetch to /.netlify/functions/probe.');
   process.exit(1);
 }

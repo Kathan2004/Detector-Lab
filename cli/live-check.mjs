@@ -43,6 +43,7 @@ export function parseArgs(argv) {
     else if (t.startsWith('-')) throw new Error(`unknown option ${t}`);
     else a.pos.push(t);
   }
+  if ('close' in a && !/^(?!-)[\w-]+$/.test(a.close)) throw new Error('--close needs an incident id (letters, digits, - and _)');
   for (const k of ['wait', 'since']) if (a[k] !== undefined) a[k] = Number(a[k]);
   if (a.wait !== undefined && !(a.wait >= 0)) throw new Error('--wait must be a number');
   return a;
@@ -93,7 +94,7 @@ async function send(url, method, headers, body) {
     body: method === 'GET' || method === 'HEAD' ? undefined : body, redirect: 'manual', signal: AbortSignal.timeout(60000) });
   const text = (await res.text()).slice(0, 20000);
   const cfRay = res.headers.get('cf-ray');
-  const zscaler = !cfRay && /zscaler/i.test(`${text} ${res.headers.get('server') || ''}`);
+  const zscaler = !cfRay && /zscaler/i.test(res.headers.get('server') || '');
   const mit = res.headers.get('cf-mitigated');
   console.log(`\nRequest   ${method} ${url}\nResponse  HTTP ${res.status}  server=${res.headers.get('server') || '-'}  cf-ray=${cfRay || '-'}${mit ? `  cf-mitigated=${mit}` : ''}`);
   if (zscaler) console.log('Verdict   Blocked by Zscaler before it reached the site (Zscaler block page).');

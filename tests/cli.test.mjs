@@ -36,3 +36,9 @@ test('formatIncident prints rule, hit engines and sorted dictionaries', () => {
   assert.ok(out.indexOf('D2') < out.indexOf('D1'));
   assert.match(out, /D2: 9 match\(es\)  \(not in the hit rule\)/);
 });
+
+test('--close rejects option-like and odd ids', () => {
+  assert.equal(parseArgs(['zia', '--close', 'inc-123_x']).close, 'inc-123_x');
+  for (const bad of ['--yes', '-x', 'a/b', 'a b', '../x']) assert.throws(() => parseArgs(['zia', '--close', bad]), /--close needs/, bad);
+  assert.throws(() => parseArgs(['zia', '--close']), /--close needs/);
+});
