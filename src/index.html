@@ -1192,7 +1192,7 @@ function engines(src,fl){const{f}=parse(src);const R=[];
  return{R,verdict,accept:verdict.filter(v=>v!=='no').length}}
 
 /* ---------- product compatibility (rules from docs/product-regex-matrix.md) ---------- */
-function pFeat(src){const F={len:src.length,la:0,lb:0,br:0,at:0,unb:0,caps:0,nc:0,fl:0,ng:0,lazy:0,anc:0,up:0,gq:0,big:0,lit:0,dotG:0,starG:0,lw:0,lead:0};
+function pFeat(src){const F={len:src.length,la:0,lb:0,br:0,at:0,unb:0,caps:0,nc:0,fl:0,ng:0,lazy:0,anc:0,up:0,gq:0,big:0,lit:0,dotG:0,starG:0,lw:0,lead:0,rec:0};
  const st=[];let prev=null,lastBig=false,i=0;const n=src.length;
  const quant=()=>{const c=src[i];let q=null;
   if(c==='*'||c==='+'||c==='?'){q={min:c==='+'?1:0,max:c==='?'?1:Infinity};i++}
@@ -1209,6 +1209,7 @@ function pFeat(src){const F={len:src.length,la:0,lb:0,br:0,at:0,unb:0,caps:0,nc:
  while(i<n){const c=src[i];
   if(c==='\\'){const d=src[i+1]||'';i+=2;
    if(/[1-9]/.test(d)){F.br++;atom('ch')}
+   else if(d==='g'){const m=/^(?:-?\d+|\{-?\d+\}|\{\w+\})/.exec(src.slice(i));if(m){F.br++;i+=m[0].length}else if(/[<']/.test(src[i]||'')){F.rec++;const e=src.indexOf({'<':'>',"'":"'"}[src[i]],i+1);i=e<0?n:e+1}else F.lit++;atom('ch')}
    else if(d==='k'&&/[<{']/.test(src[i]||'')){F.br++;const e=src.indexOf({'<':'>','{':'}',"'":"'"}[src[i]],i+1);i=e<0?n:e+1;atom('ch')}
    else if(d==='p'||d==='P'){F.up++;if(src[i]==='{'){const e=src.indexOf('}',i);i=e<0?n:e+1}else i++;atom('cls')}
    else if('dwsDWS'.includes(d)&&d)atom('cls')
@@ -1225,6 +1226,7 @@ function pFeat(src){const F={len:src.length,la:0,lb:0,br:0,at:0,unb:0,caps:0,nc:
     else if(r[0]===':'){F.nc++;st.push(1);i+=3}
     else if(r[0]==='#'){const e=src.indexOf(')',i);i=e<0?n:e+1}
     else if(m=/^(?:P?<[A-Za-z_]\w*>|'[A-Za-z_]\w*')/.exec(r)){F.ng++;F.caps++;st.push(1);i+=2+m[0].length}
+    else if(m=/^(?:R|[+-]?\d+|&\w+|P>\w+)\)/.exec(r)){F.rec++;i+=2+m[0].length;atom('ch')}
     else if(m=/^P=\w+\)/.exec(r)){F.br++;i+=2+m[0].length;atom('ch')}
     else if(m=/^[a-zA-Z-]+([:)])/.exec(r)){F.fl++;i+=2+m[0].length;if(m[1]===':')st.push(1);else{lastBig=false;prev=null}}
     else{st.push(1);i+=2}
@@ -1235,7 +1237,7 @@ function pFeat(src){const F={len:src.length,la:0,lb:0,br:0,at:0,unb:0,caps:0,nc:
   else if(c==='^'||c==='$'){F.anc++;i++;lastBig=false;prev=null}
   else if(c==='.'){i++;atom('dot')}
   else{F.lit++;i++;atom('ch')}}
- F.lw=/^(\.\*|\.\+|\.\{[01],\d*\}|\|)/.test(src)||/(?:^|[^\\])(\.\*|\.\+|\.\{[01],\d*\}|\|)$/.test(src)?1:0;
+ F.lw=/^(\.\*|\.\+|\.\{[01],\d*\}|\|)/.test(src)||(m=>{if(!m)return 0;let k=m.index,b=0;while(k>0&&src[k-1]==='\\'){b++;k--}return b%2===0})(/(\.\*|\.\+|\.\{[01],\d*\}|\|)$/.exec(src))?1:0;
  F.lead=src&&!/[A-Za-z0-9\\[(]/.test(src[0])?1:0;
  return F}
 const PU={zs:'',cfv:'https://developers.cloudflare.com/ruleset-engine/rules-language/values/',cfd:'https://developers.cloudflare.com/cloudflare-one/data-loss-prevention/detection-entries/configure-detection-entries/',
@@ -1252,6 +1254,7 @@ const PRL={
  lap:[F=>F.la+F.lb,()=>'Look-around is only partly supported (some zero-width assertions); test it before relying on it'],
  lbf:[F=>F.lb,()=>'Look-behind must be fixed length, and the rule pack upload can still reject it'],
  br:[F=>F.br,()=>'Backreferences are not supported'],
+ rec:[F=>F.rec,()=>'Recursion and subroutine calls ((?R), (?1), (?P>name)) are not supported'],
  at:[F=>F.at,()=>'Atomic groups and possessive quantifiers are not supported'],
  unb:[F=>F.unb,()=>'Unbounded * and + are rejected; use a bounded repeat such as {1,64}'],
  big:[F=>F.big,()=>'A bounded class repeat with a maximum over 16 followed by an unbounded class repeat is rejected'],
@@ -1269,11 +1272,11 @@ const PRL={
  up:[F=>F.up,()=>'Unicode property classes are non-portable here (unconfirmed)']};
 // product: [name, note, [ruleId, level(no|warn|unc), url, arg]...]. unc = the matrix marks the vendor doc as silent; shown muted, verdict Check.
 const PRODUCTS=[
- ['Zscaler ZIA DLP','Measured on a live tenant, not from vendor docs. (?i) and named groups are accepted.',[['len','no','',256],['la','no',''],['br','no',''],['big','no','']]],
- ['Cloudflare WAF (matches)','Rust regex crate; the rule expression is capped at 4,096 characters.',[['len','no',PU.cfv,4096],['la','no',PU.rs],['br','no',PU.rs],['at','no',PU.rs]]],
- ['Cloudflare DLP','Rust regex crate; match length is capped at 1,024 bytes.',[['unb','no',PU.cfd],['la','no',PU.rs],['br','no',PU.rs],['at','no',PU.rs]]],
+ ['Zscaler ZIA DLP','Measured on a live tenant, not from vendor docs. (?i) and named groups are accepted.',[['len','no','',256],['rec','no',''],['la','no',''],['br','no',''],['big','no','']]],
+ ['Cloudflare WAF (matches)','Rust regex crate; the rule expression is capped at 4,096 characters.',[['len','no',PU.cfv,4096],['rec','no',PU.rs],['la','no',PU.rs],['br','no',PU.rs],['at','no',PU.rs]]],
+ ['Cloudflare DLP','Rust regex crate; match length is capped at 1,024 bytes.',[['unb','no',PU.cfd],['rec','no',PU.rs],['la','no',PU.rs],['br','no',PU.rs],['at','no',PU.rs]]],
  ['Microsoft Purview','Boost.RegEx 5.1.3. Rules apply to the upload check.',[['lap','warn',PU.pv],['gq','no',PU.pv],['dg','no',PU.pv],['lw','no',PU.pv],['caps','no',PU.pv,1]]],
- ['Google Sensitive Data Protection','RE2; regex length is capped at 1,000 characters.',[['len','no',PU.go,1000],['la','no',PU.re2],['br','no',PU.re2],['at','no',PU.re2],['caps','warn',PU.gor,3]]],
+ ['Google Sensitive Data Protection','RE2; regex length is capped at 1,000 characters.',[['len','no',PU.go,1000],['rec','no',PU.re2],['la','no',PU.re2],['br','no',PU.re2],['at','no',PU.re2],['caps','warn',PU.gor,3]]],
  ['AWS WAF regex set','PCRE subset; 200 characters per pattern. The API rejects unsupported constructs, so test it.',[['len','no',PU.aws,200],['br','no',PU.aws],['caps','no',PU.aws,0],['at','no',PU.aws],['ng','no',PU.aws],['lap','warn',PU.aws]]],
  ['Azure Front Door WAF','PCRE-like subset; engine not named by the vendor.',[['br','no',PU.afd],['caps','no',PU.afd,0],['at','no',PU.afd],['lap','warn',PU.afd]]],
  ['Netskope DLP','Limited regex subset; match length is capped at 256 characters.',[['len','no',PU.ns,256],['la','no',PU.ns],['br','no',PU.ns],['caps','no',PU.ns,0],['nc','no',PU.ns],['lazy','no',PU.ns],['at','no',PU.ns],['fl','no',PU.ns],['lw','no',PU.ns],['lead','no',PU.ns],['anc','warn',PU.ns]]],
@@ -2567,10 +2570,10 @@ function slStart(){$$('nav.views,.seg,.tabs,#wlib,#llist').forEach(slMount);if(d
 /* ================= Cloudflare rules emulator ================= */
 /* A recursive descent parser and evaluator for the Rules language (WAF custom rule expressions). It runs here only: no Cloudflare account. The emulator makes no network calls; only the Send to my site button does (cfProbe). */
 const CFFLD={'http.host':'s','http.request.method':'s','http.request.uri':'s','http.request.uri.path':'s','http.request.uri.query':'s','http.request.full_uri':'s','http.user_agent':'s','http.referer':'s','http.cookie':'s','http.request.body.raw':'s','ip.src':'ip','ssl':'b','http.request.headers':'map','http.request.uri.args':'map','http.request.headers.names':'a','http.request.headers.values':'a','http.request.uri.args.names':'a'};
-const CFFN={lower:[1,1],upper:[1,1],url_decode:[1,1],len:[1,1],starts_with:[2,2],ends_with:[2,2],any:[1,1],all:[1,1]};
+const CFFN={lower:[1,1],upper:[1,1],url_decode:[1,2],len:[1,1],starts_with:[2,2],ends_with:[2,2],any:[1,1],all:[1,1]};
 const CFCMP=['eq','ne','lt','le','gt','ge','contains','matches','in','wildcard'];
 const CFBODY=8192;
-function cfLex(s){const T=[],OPS=['==','!=','&&','||','^^','<=','>=','!','~','<','>','(',')','{','}','[',']',',','*'];let i=0;
+function cfLex(s){const T=[],OPS=['==','!=','&&','||','^^','<=','>=','..','!','~','<','>','(',')','{','}','[',']',',','*'];let i=0;
  while(i<s.length){const c=s[i];if(/\s/.test(c)){i++;continue}const rest=s.slice(i);let m;
   if(m=/^r(#*)"/.exec(rest)){const cl='"'+m[1],st=i+m[0].length,j=s.indexOf(cl,st);if(j<0)throw{msg:'Raw string is not closed',pos:i};T.push({k:'str',v:s.slice(st,j),p:i,e:j+cl.length,raw:1});i=j+cl.length;continue}
   if(c==='"'){let v='',j=i+1;for(;;j++){if(j>=s.length)throw{msg:'String is not closed',pos:i};const d=s[j];if(d==='"')break;
@@ -2589,19 +2592,32 @@ function cfIp(t){const[a,l]=t.split('/');let n=0n,v,max;
  const len=l===undefined?max:+l;if(len>max)return null;return{n,v,len,max}}
 const cfInIp=(r,a)=>r.v===a.v&&(a.n>>BigInt(r.max-r.len))===(r.n>>BigInt(r.max-r.len));
 /* Rust regex crate: no look-around, no backreferences, no possessive or atomic groups. Returns what Cloudflare rejects plus a JS translation. */
-function cfRust(p){const bad=new Set(),note=[];let out='',fl='',q=0,cls=0,i=0;
- const m0=/^\(\?([a-zA-Z]+)\)/.exec(p);if(m0){for(const c of m0[1])if('ims'.includes(c))fl+=c;else note.push('The inline flag "'+c+'" is valid in Rust but is not emulated here');i=m0[0].length}
- const LA='Look-ahead and look-behind ((?= (?! (?<= (?<!) are not supported: the engine runs in linear time and cannot look around or backtrack.',BR='Backreferences (\\1, \\k<name>) are not supported for the same reason: they need backtracking.',AT='Atomic groups (?>...) and possessive quantifiers (a++, a*+) are not supported.';
+const CFPOSIX={alpha:'a-zA-Z',alnum:'a-zA-Z0-9',digit:'0-9',upper:'A-Z',lower:'a-z',space:' \\t\\n\\v\\f\\r',blank:' \\t',punct:'!-\\/:-@\\[-`{-~',xdigit:'0-9A-Fa-f',word:'\\w',cntrl:'\\x00-\\x1f\\x7f',graph:'!-~',print:' -~',ascii:'\\x00-\\x7f'};
+function cfRust(p){const bad=new Set(),note=[],U=/\\[pP]/.test(p);let out='',fl='',q=0,cls=0,i=0;
+ const m0=/^\(\?([imsuxU]+)\)/.exec(p);if(m0){for(const c of m0[1])if('ims'.includes(c))fl+=c;else note.push('The inline flag "'+c+'" is valid in Rust but is not emulated here');i=m0[0].length}
+ const RC='Recursion and subroutine calls ((?R), (?1), (?P>name), (?&name)) are not supported.',LA='Look-ahead and look-behind ((?= (?! (?<= (?<!) are not supported: the engine runs in linear time and cannot look around or backtrack.',BR='Backreferences (\\1, \\k<name>) are not supported for the same reason: they need backtracking.',AT='Atomic groups (?>...) and possessive quantifiers (a++, a*+) are not supported.';
  for(;i<p.length;i++){const c=p[i],n=p[i+1];
   if(c==='\\'){if(n===undefined){out+=c;break}
    if(!cls&&/[1-9]/.test(n))bad.add(BR);else if(n==='k')bad.add(BR);
    else if(n==='Z')bad.add('\\Z is not supported, use \\z for the end of the text.');
+   else if(n==='g')bad.add(BR);
    else if(n==='G'||n==='c')bad.add('\\'+n+' is a JavaScript, PCRE or Perl escape that Rust rejects.');
    else if(n==='0')bad.add('Octal escapes such as \\0 are not supported, use \\x00.');
-   out+=!cls&&n==='A'?'^':!cls&&n==='z'?'$':c+n;i++;q=0;continue}
-  if(cls){if(c===']')cls=0;out+=c;continue}
+   if(n==='p'||n==='P'){let nm,e=1;if(p[i+2]==='{'){const j=p.indexOf('}',i+2);nm=j<0?'':p.slice(i+3,j);e=j<0?1:j-i}else{nm=p[i+2]||'';e=2}
+    let neg=n==='P';if(nm[0]==='^'){neg=!neg;nm=nm.slice(1)}
+    const ok=x=>{try{new RegExp('\\p{'+x+'}','u');return 1}catch(z){return 0}};
+    const nn=ok(nm)?nm:ok('Script='+nm)?'Script='+nm:'';if(!nn)bad.add('Unknown Unicode class \\p{'+nm+'}.');
+    else{out+=(neg?'\\P{':'\\p{')+nn+'}';if(!fl.includes('u'))fl+='u'}i+=e;q=0;continue}
+   out+=!cls&&n==='A'?'^':!cls&&n==='z'?'$':U&&!/[A-Za-z0-9]/.test(n)&&!'^$\\.*+?()[]{}|/'.includes(n)&&!(cls&&n==='-')?'\\x'+n.charCodeAt(0).toString(16).padStart(2,'0'):c+n;i++;q=0;continue}
+  if(cls){if(c==='['&&n===':'){const pm=/^\[:(\^?)([a-z]+):\]/.exec(p.slice(i));if(pm){const R=CFPOSIX[pm[2]];if(R===undefined)bad.add('Unknown POSIX class [:'+pm[2]+':].');else if(pm[1])note.push('The negated POSIX class [:^'+pm[2]+':] is not emulated here and is dropped from the test');else out+=R;i+=pm[0].length-1;continue}}
+   if(c===']')cls=0;out+=c;continue}
   if(c==='['){cls=1;out+=c;if(n==='^'){out+='^';i++}if(p[i+1]===']'){out+='\\]';i++}q=0;continue}
   if(c==='('&&n==='?'){const r=p.slice(i+2,i+4);
+   const rc=/^\((?:\?R|\?[+-]?\d+|\?&\w+|\?P>\w+)\)/.exec(p.slice(i));if(rc){bad.add(RC);i+=rc[0].length-1;q=0;continue}
+   const fm=/^\(\?([imsuxU]*)(?:-([imsuxU]*))?([:)])/.exec(p.slice(i));
+   if(fm&&(fm[1]||fm[2]!==undefined)){const nt='Inline flags in the middle of a pattern ((?i), (?-i), (?i:...)) are not emulated exactly: any i, m or s flag is applied to the whole pattern here';
+    if(!note.includes(nt))note.push(nt);for(const f of fm[1])if('ims'.includes(f)&&!fl.includes(f))fl+=f;
+    if(fm[3]===':')out+='(?:';i+=fm[0].length-1;q=0;continue}
    if(r[0]==='='||r[0]==='!'||(r[0]==='<'&&(r[1]==='='||r[1]==='!')))bad.add(LA);else if(r[0]==='>')bad.add(AT);
    else if(r[0]==='#')bad.add('Comment groups (?#...) are not supported.');else if(r[0]==='P'&&r[1]==='=')bad.add(BR);
    if(r[0]==='P'&&r[1]==='<'){out+='(?<';i+=3}else{out+='(?';i++}q=0;continue}
@@ -2610,7 +2626,7 @@ function cfRust(p){const bad=new Set(),note=[];let out='',fl='',q=0,cls=0,i=0;
   q=0;out+=c}
  return{bad:[...bad],note,js:out,fl}}
 /* shortcut: JS RegExp without the u flag, so Unicode classes (\d, \w) differ from Rust on non-ASCII text; upgrade by translating classes. */
-const cfWild=(p,strict)=>{let r='';for(let i=0;i<p.length;i++){const c=p[i];if(c==='*')r+='.*';else if(c==='\\'&&p[i+1]==='*'){r+='\\*';i++}else r+=c.replace(/[.*+?^${}()|[\]\\\/]/g,'\\$&')}return new RegExp('^'+r+'$',strict?'s':'si')};
+const cfWild=(p,strict)=>{let r='';for(let i=0;i<p.length;i++){const c=p[i];if(c==='*')r+='.*';else if(c==='\\'&&p[i+1]==='\\'){r+='\\\\';i++}else if(c==='\\'&&p[i+1]==='*'){r+='\\*';i++}else r+=c.replace(/[.*+?^${}()|[\]\\\/]/g,'\\$&')}return new RegExp('^'+r+'$',strict?'s':'si')};
 function cfParse(src){const T=cfLex(src),W=[],err=(msg,pos)=>{throw{msg,pos}};let i=0,rx=0;
  const eof=()=>i>=T.length,pos=()=>eof()?src.length:T[i].p;
  const kw=w=>{const t=T[i];return t&&t.k==='id'&&t.v===w?t:null},op=o=>{const t=T[i];return t&&t.k==='op'&&t.v===o?t:null};
@@ -2624,14 +2640,15 @@ function cfParse(src){const T=cfLex(src),W=[],err=(msg,pos)=>{throw{msg,pos}};le
   else if(t.k==='id'){if(CFCMP.includes(t.v))o=t.v;else if(t.v==='strict'&&T[i+1]&&T[i+1].v==='wildcard'){i++;o='swildcard'}}
   if(!o)return a;i++;let b;
   if(o==='in'){const br=op('{');if(!br)err('"in" needs a {set} of values, for example in {1 2 3} or in {10.0.0.0/8}',pos());i++;const items=[];
-   while(!op('}')){if(eof())err('Missing closing } for this set',br.p);if(op(',')){i++;continue}const x=T[i],l=lit(x);if(!l)err('A set can hold only strings, numbers and IP ranges',x.p);items.push(l);i++}
+   while(!op('}')){if(eof())err('Missing closing } for this set',br.p);if(op(',')){i++;continue}const x=T[i],l=lit(x);if(!l)err('A set can hold only strings, numbers and IP ranges',x.p);i++;
+    if(x.k==='num'&&op('..')){i++;const y=T[i];if(!y||y.k!=='num')err('A range needs a number after "..", for example {1..10}',y?y.p:src.length);if(+y.v<+x.v)err('The range start is greater than its end',x.p);i++;items.push({t:'lit',v:{r:[+x.v,+y.v]},s:x.p,e:y.e});continue}items.push(l)}
    b={t:'set',items,s:br.p,e:T[i].e};i++}
   else b=opd();
   const n={t:'cmp',op:o,a,b,s:a.s,e:b.e};
   if(o==='matches'||o==='wildcard'||o==='swildcard'){if(b.t!=='lit'||typeof b.v!=='string')err('"'+(o==='matches'?'matches':'wildcard')+'" needs a string literal on the right',b.s);
    if(o==='matches'){const r=cfRust(b.v);for(const x of r.bad)W.push({k:'warn',msg:'Cloudflare rejects this pattern ('+JSON.stringify(b.v)+'): '+x});for(const x of r.note)W.push({k:'note',msg:x});
     if(!rx++)W.push({k:'info',msg:'The matches operator needs a Business or Enterprise plan on Cloudflare (and the Rust regex syntax).'});
-    try{n.re=new RegExp(r.js,[...new Set(r.fl)].join(''))}catch(e){if(!r.bad.length)err('Invalid regular expression: '+e.message,b.s);n.re=null}}
+    const fl=[...new Set(r.fl)].join('');try{try{n.re=new RegExp(r.js,fl)}catch(e){if(!fl.includes('u'))throw e;W.push({k:'note',msg:'Unicode classes could not be built in this browser; the test runs without them and may be wrong'});n.re=new RegExp(r.js,fl.replace('u',''))}}catch(e){if(!r.bad.length)err('Invalid regular expression: '+e.message,b.s);n.re=null}}
    else n.re=cfWild(b.v,o==='swildcard')}
   return n}
  function opd(){const t=T[i];if(!t)err('The rule ends where a value was expected',src.length);
@@ -2651,8 +2668,13 @@ function cfParse(src){const T=cfLex(src),W=[],err=(msg,pos)=>{throw{msg,pos}};le
  if(!T.length)err('The rule is empty',0);
  const ast=or();if(!eof()){const t=T[i];err(t.v===')'?'Unbalanced parenthesis: this ) has no matching (':'Unexpected "'+src.slice(t.p,t.e)+'". Expected a comparison operator ('+CFCMP.join(', ')+'), and, or, xor, or the end of the rule',t.p)}
  return{ast,W}}
+/* url_decode: + is a space, %XX bytes decode one UTF-8 run at a time (an invalid byte stays literal), u = %uXXXX, r = repeat until stable. */
+function cfUd(x,o){const td=new TextDecoder('utf-8',{fatal:true}),one=s=>{if(o.includes('u'))s=s.replace(/%u([0-9a-fA-F]{4})/g,(m,h)=>String.fromCharCode(parseInt(h,16)));
+  return s.replace(/\+/g,' ').replace(/(?:%[0-9a-fA-F]{2})+/g,m=>{const b=m.match(/%../g).map(h=>parseInt(h.slice(1),16));let r='',k=0;
+   while(k<b.length){let ok=0;for(let L=Math.min(4,b.length-k);L>0&&!ok;L--)try{r+=td.decode(Uint8Array.from(b.slice(k,k+L)));k+=L;ok=1}catch(e){}if(!ok){r+=m.slice(k*3,k*3+3);k++}}return r})};
+ let y=one(x);if(o.includes('r'))for(let k=0;k<32;k++){const z=one(y);if(z===y)break;y=z}return y}
 function cfReq(q){const m=/^(?:([a-z][a-z0-9+.-]*):\/\/)?([^\/?#]*)([^?#]*)(?:\?([^#]*))?/i.exec((q.url||'').trim());
- const sch=(m[1]||'https').toLowerCase(),auth=m[2],path=m[3]||'/',qs=m[4]||'',H={},A={};
+ const sch=(m[1]||'https').toLowerCase(),auth=m[2].replace(/^.*@/,''),path=m[3]||'/',qs=m[4]||'',H={},A={};
  for(const l of(q.hdr||'').split('\n')){const j=l.indexOf(':');if(j>0)(H[l.slice(0,j).trim().toLowerCase()]=H[l.slice(0,j).trim().toLowerCase()]||[]).push(l.slice(j+1).trim())}
  const dec=s=>{try{return decodeURIComponent(s.replace(/\+/g,' '))}catch(e){return s}};
  for(const kv of qs.split('&')){if(!kv)continue;const j=kv.indexOf('='),k=dec(j<0?kv:kv.slice(0,j));(A[k]=A[k]||[]).push(j<0?'':dec(kv.slice(j+1)))}
@@ -2667,7 +2689,8 @@ function cfEval(src,q){let P;try{P=cfParse(src)}catch(e){if(e&&e.msg!==undefined
  const tl=(n,d,note)=>{const e={d,x:txt(n),v:null,note:note||''};tr.push(e);return e};
  const bv=(n,d)=>{const x=ev(n,d);if(typeof x!=='boolean')throw{msg:'"'+txt(n)+'" is not a true/false expression',pos:n.s};if(n.t==='fld'||n.t==='lit')tl(n,d).v=x;return x};
  const tyn=v=>v&&v.n!==undefined?'an IP address':'a '+(typeof v==='boolean'?'true/false value':typeof v);
- const one=(op,a,b,n,re)=>{const ia=a&&a.n!==undefined,ib=b&&b.n!==undefined;
+ const one=(op,a,b,n,re)=>{if(b&&b.r){if(typeof a!=='number')throw{msg:'Type mismatch: left is '+tyn(a)+', right is a number range',pos:n.s};return a>=b.r[0]&&a<=b.r[1]}
+  const ia=a&&a.n!==undefined,ib=b&&b.n!==undefined;
   if(ia||ib){if(!(ia&&ib))throw{msg:'Type mismatch: left is '+tyn(a)+', right is '+tyn(b),pos:n.s};if(op==='eq'||op==='in')return cfInIp(b,a);if(op==='ne')return!cfInIp(b,a);throw{msg:'"'+op+'" does not work on IP addresses',pos:n.s}}
   if(op==='in')op='eq';
   if(typeof a!==typeof b)throw{msg:'Type mismatch: left is '+tyn(a)+', right is '+tyn(b),pos:n.s};
@@ -2699,7 +2722,8 @@ function cfEval(src,q){let P;try{P=cfParse(src)}catch(e){if(e&&e.msg!==undefined
     const rs=arr.map((el,k)=>{st.forEach(s=>{if(txt(s.a)===key)S.set(s,el)});const x={d:d+1,x:'element '+(k+1)+' = '+cfFmt(el),v:null,note:''};tr.push(x);return x.v=bv(A[0],d+2)});
     e.note=arr.length+' element'+(arr.length===1?'':'s');return e.v=N==='any'?rs.some(Boolean):rs.every(Boolean)}
    if(N==='starts_with'||N==='ends_with'){const e=tl(n,d),a=ev(A[0],d+1),b=ev(A[1],d+1);e.note='value = '+cfFmt(a);const f=x=>{if(typeof x!=='string'||typeof b!=='string')throw{msg:N+'() works on strings',pos:n.s};return N==='starts_with'?x.startsWith(b):x.endsWith(b)};return e.v=Array.isArray(a)?a.some(f):f(a)}
-   const a=ev(A[0],d),f=x=>{if(typeof x!=='string')throw{msg:N+'() works on strings',pos:n.s};return N==='lower'?x.toLowerCase():N==='upper'?x.toUpperCase():N==='len'?new TextEncoder().encode(x).length:(()=>{try{return decodeURIComponent(x)}catch(z){return x}})()};
+   const a=ev(A[0],d),uo=A[1]?ev(A[1],d):'';if(A[1]&&(typeof uo!=='string'||/[^ru]/.test(uo)))throw{msg:'url_decode() options must be a string made of r and/or u',pos:A[1].s};
+   const f=x=>{if(typeof x!=='string')throw{msg:N+'() works on strings',pos:n.s};return N==='lower'?x.replace(/[A-Z]+/g,c=>c.toLowerCase()):N==='upper'?x.replace(/[a-z]+/g,c=>c.toUpperCase()):N==='len'?new TextEncoder().encode(x).length:cfUd(x,uo)};
    return Array.isArray(a)?a.map(f):f(a)}  /* functions map over arrays elementwise */
   default:return val(n,d)}};
  const out={warn,fields:R.f,R,trace:tr};

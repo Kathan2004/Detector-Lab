@@ -10,6 +10,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Workbench Engines tab: a "Works in product" table for Zscaler ZIA DLP, Cloudflare WAF and DLP, Microsoft Purview, Google Sensitive Data Protection, AWS WAF, Azure Front Door, Netskope, FortiGate, Palo Alto, ModSecurity/PCRE, Elastic, Splunk and Sentinel KQL. Each verdict (Works, Check, Rejected) lists the reasons with a source link; rules the vendor docs do not confirm are shown muted. Rules live in `docs/product-regex-matrix.md`.
 - Cloudflare rules tab: an in-browser emulator for WAF custom rule expressions (the Rules language). Enter a rule and a sample request (method, URL, headers, client IP, body) and see MATCH, NO MATCH or ERROR, the computed field values, and a trace of every sub-expression. Errors show the character position, and `matches` patterns are checked for syntax the Rust regex engine rejects (look-around, backreferences, possessive quantifiers, atomic groups). Runs offline; nothing is sent anywhere.
 
+### Fixed
+- Cloudflare rules tab: numeric ranges in sets (`{1..10}`), inline flags anywhere in a pattern (noted as not emulated exactly instead of an error), POSIX classes and `\p{..}` classes, `url_decode` options and per-sequence decoding, `lower`/`upper` ASCII-only as documented, `http.host` ignores userinfo, and `\\*` in wildcards.
+- Product checks: recursion (`(?R)`, `(?1)`, `(?P>n)`, `(?&n)`) is flagged as unsupported, `\g1`/`\g{-1}` count as backreferences, and a trailing `|` after an escaped backslash is detected.
+
 ### Changed
 - Workbench starts blank. Your own pattern now clears the library pattern's test cases and check instead of keeping them.
 - Policy simulator starts with no detectors. Add built-in detectors, your saved workbench patterns, or any number of new patterns for this scan only (they are not added to the saved list); each card has Remove.

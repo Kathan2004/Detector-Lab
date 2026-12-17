@@ -175,6 +175,42 @@ await test('cloudflare rules: evaluator semantics', async p => {
   expect(JSON.stringify(r) === JSON.stringify(want), 'got ' + JSON.stringify(r));
 });
 
+await test('cloudflare rules: ranges, inline flags, POSIX and Unicode classes, url_decode, host, wildcard', async p => {
+  await p.goto(BASE + '#cloudflare'); await p.waitForTimeout(400);
+  const r = await p.evaluate(() => {
+    const q = { method: 'GET', url: 'https://u:p@A.com/Caf%C3%A9%ZZ%41?x=a+b', hdr: 'User-Agent: x', ip: '10.1.2.3', body: '' };
+    const t = s => { const o = cfEval(s, q); return o.err ? 'E:' + o.err.msg : o.v; };
+    const tp = (s, v) => t('http.request.uri.path matches r"' + s + '"') ;
+    const q2 = u => cfEval('http.request.uri.path matches r"' + u[0] + '"', { method: 'GET', url: 'https://a.com' + u[1], hdr: '', ip: '1.1.1.1', body: '' }).v;
+    return [t('len(http.request.uri.path) in {1..40}'), t('len(http.request.uri.path) in {1..3 99}'), t('http.host eq "a.com"'),
+      q2(['foo(?i)bar', '/fooBAR']), q2(['(?i:abc)d', '/ABCd']), q2(['a(?-i)b', '/ab']),
+      q2(['^/[[:alpha:]]+$', '/abc']), q2(['^/[[:alpha:]]+$', '/ab1']), q2(['^/[[:digit:][:upper:]]+$', '/A1']),
+      q2(['^/\\p{L}+$', '/%C3%A9'.replace('%C3%A9', 'é')]), q2(['^/\\pL+$', '/ab']), q2(['^/\\P{L}+$', '/12']), q2(['^/\\p{Greek}\\-$', '/α-']),
+      t('url_decode(http.request.uri.path) eq "/Café%ZZA"'), t('url_decode(http.request.uri.query, "r") eq "x=a b"'), t('url_decode(http.request.uri.path, "q") eq "x"'),
+      t('lower(http.request.uri.path) eq "/caf%c3%a9%zz%41"'), t('upper("é") eq "é"'), t('http.request.uri.path wildcard r"/caf*"'),
+      t('http.request.uri.path wildcard r"\\\\*"')];
+  });
+  const want = [true, false, true, true, true, true, true, false, true, true, true, true, true, true, true, 'E', true, true, true, false];
+  expect(r.every((x, i) => i === 15 ? String(x).startsWith('E:url_decode()') : x === want[i]), 'got ' + JSON.stringify(r));
+  const w = await p.evaluate(() => cfEval('http.host eq "a" or http.request.uri.path matches r"(?R)x"', { method: 'GET', url: 'https://a/', hdr: '', ip: '1.1.1.1', body: '' }).warn.some(x => x.k === 'warn' && /Recursion/.test(x.msg)));
+  expect(w, 'recursion should warn');
+  const wd = await p.evaluate(() => { const a = cfParse('http.host wildcard r"a\\\\*"'); return [a.ast.re.test('a\\b'), a.ast.re.test('a\\'), a.ast.re.test('a*')]; });
+  expect(JSON.stringify(wd) === '[true,true,false]', 'wildcard \\\\* got ' + JSON.stringify(wd));
+});
+
+await test('product checks: recursion, \\g backreferences, trailing pipe after escaped backslash', async p => {
+  await p.goto(BASE); await p.waitForTimeout(500);
+  const r = await p.evaluate(() => {
+    const v = (src, name) => productCheck(src, 'g').find(x => x.product.startsWith(name));
+    const msg = (src, name) => v(src, name).issues.map(x => x.rule).join();
+    return { r1: msg('a(?R)b', 'Cloudflare WAF'), r2: msg('(a)(?1)', 'Zscaler'), r3: msg('(?P<n>a)(?P>n)', 'Google'), r4: msg('(?<n>a)(?&n)', 'Cloudflare DLP'),
+      g1: msg('(a)\\g1', 'Zscaler'), g2: msg('(a)\\g{1}', 'Zscaler'), g3: msg('(a)\\g{-1}', 'Zscaler'), flag: msg('(?i)ab', 'Zscaler'),
+      lw: msg('abc\\\\|', 'Netskope').includes('lw'), lwEsc: msg('abc\\|', 'Netskope').includes('lw') };
+  });
+  const ok = r.r1.includes('rec') && r.r2.includes('rec') && r.r3.includes('rec') && r.r4.includes('rec') && [r.g1, r.g2, r.g3].every(x => x.includes('br')) && !r.flag.includes('rec') && r.lw && !r.lwEsc;
+  expect(ok, 'got ' + JSON.stringify(r));
+});
+
 await test('product checks: lookahead, length cap and unbounded repeat verdicts', async p => {
   await p.goto(BASE); await p.waitForTimeout(500);
   const r = await p.evaluate(() => {
