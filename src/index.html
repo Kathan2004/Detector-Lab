@@ -3012,7 +3012,7 @@ const CFKEY='dlp-lab-cf-v1';
 const AWEX={sqlmap:['Scanner user-agent, not internal','{"Name":"block-scanner","Priority":1,"Statement":{"AndStatement":{"Statements":[{"RegexMatchStatement":{"RegexString":"sqlmap|nikto","FieldToMatch":{"SingleHeader":{"Name":"user-agent"}},"TextTransformations":[{"Priority":0,"Type":"LOWERCASE"}]}},{"NotStatement":{"Statement":{"IPSetReferenceStatement":{"Addresses":["10.0.0.0/8"]}}}}]}},"Action":{"Block":{}}}'],
  trav:['Path traversal in query','{"ByteMatchStatement":{"SearchString":"../","FieldToMatch":{"QueryString":{}},"PositionalConstraint":"CONTAINS","TextTransformations":[{"Priority":0,"Type":"URL_DECODE"},{"Priority":1,"Type":"LOWERCASE"}]}}'],
  size:['Large body','{"SizeConstraintStatement":{"FieldToMatch":{"Body":{"OversizeHandling":"CONTINUE"}},"ComparisonOperator":"GT","Size":20,"TextTransformations":[{"Priority":0,"Type":"NONE"}]}}']};
-const AWDEF=AWEX.sqlmap[1];
+const awPretty=s=>JSON.stringify(JSON.parse(s),null,2),AWDEF=awPretty(AWEX.sqlmap[1]);
 const CFDEF=()=>({rule:'(http.request.uri.path contains "/admin" and not ip.src in {10.0.0.0/8}) or http.user_agent matches "(?i)sqlmap"',method:'GET',url:'https://www.example.com/admin/login?id=1',hdr:'User-Agent: sqlmap/1.7.2\nAccept: */*',ip:'203.0.113.9',body:'',mode:'cf',aws:AWDEF});
 const CFS={scanner:{n:'Scanner on /admin',method:'GET',url:'https://www.example.com/admin/login?id=1',hdr:'User-Agent: sqlmap/1.7.2\nAccept: */*',ip:'203.0.113.9',body:''},
  browser:{n:'Normal visitor',method:'GET',url:'https://www.example.com/products?page=2&sort=price',hdr:'User-Agent: Mozilla/5.0 (X11; Linux x86_64) Firefox/126.0\nAccept: text/html\nReferer: https://www.example.com/\nCookie: session=abc123',ip:'198.51.100.7',body:''},
@@ -3053,7 +3053,7 @@ function startCF(d){if(d&&typeof d==='object'){const f=CFDEF();for(const k in f)
  $('#cfrun').addEventListener('click',()=>{cfHeld=false;cfRun()});
  $('#cfex').addEventListener('click',()=>{cfHeld=false;CF.rule=CFDEF().rule;cfFill();cfSave();cfRun()});
  $('#awsamp').innerHTML=Object.keys(AWEX).map(k=>'<button data-ae="'+k+'">'+AWEX[k][0]+'</button>').join('');
- $('#awsamp').addEventListener('click',e=>{const b=e.target.closest('[data-ae]');if(!b)return;cfHeld=false;CF.aws=AWEX[b.dataset.ae][1];cfFill();cfSave();cfRun()});
+ $('#awsamp').addEventListener('click',e=>{const b=e.target.closest('[data-ae]');if(!b)return;cfHeld=false;CF.aws=awPretty(AWEX[b.dataset.ae][1]);cfFill();cfSave();cfRun()});
  $('#cfmode').addEventListener('click',e=>{const b=e.target.closest('[data-cm]');if(!b)return;cfMode(b.dataset.cm);cfSave();location.hash=b.dataset.cm==='aws'?'#waf-aws':'#cloudflare';cfRun()});$('#cfsend').addEventListener('click',cfProbe);cfRun()}
 
 /* ================= shareable links: state in the URL fragment, no server ================= */
