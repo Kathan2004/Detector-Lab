@@ -288,6 +288,56 @@ await test('dictionary pattern with a lookahead shows the Zscaler rejection', as
   expect(/Zscaler would reject/.test(await p.innerText('#zdl [data-ze="0"]')), 'rejection text missing');
 });
 
+// Microsoft Purview sensitive information type emulator.
+const pvSetup = async (p, text) => {
+  await p.goto(BASE + '#policy'); await p.evaluate(() => localStorage.removeItem('dlp-detector-lab-purview-v1'));
+  await p.goto(BASE + '#policy'); await p.waitForTimeout(800);
+  await p.fill('#doc', text); await p.waitForTimeout(900);
+};
+const pvVer = p => p.innerText('#pvv');
+
+await test('purview: Luhn card with a keyword in proximity is High, without it is Low', async p => {
+  await pvSetup(p, 'card 4111 1111 1111 1111');
+  expect(/Highest confidence High \(85\)/.test(await pvVer(p)), 'keyword should give High: ' + await pvVer(p));
+  await p.fill('#doc', 'number 4111 1111 1111 1111'); await p.waitForTimeout(900);
+  expect(/Highest confidence Low \(65\)/.test(await pvVer(p)), 'no keyword should give Low: ' + await pvVer(p));
+  await p.fill('#doc', 'card 4111 1111 1111 1112'); await p.waitForTimeout(900);
+  expect(/0 instances/.test(await p.innerText('#pvn')) || /0 instance/.test(await p.innerText('#pvn')), 'Luhn failure should not count: ' + await p.innerText('#pvn'));
+});
+
+await test('purview: a keyword outside patternsProximity does not count', async p => {
+  await pvSetup(p, 'card' + ' x'.repeat(200) + ' 4111 1111 1111 1111');
+  expect(/Highest confidence Low/.test(await pvVer(p)), 'keyword 400 chars away is outside 300: ' + await pvVer(p));
+  await p.fill('#pvb [data-pk=prox]', '500'); await p.waitForTimeout(900);
+  expect(/Highest confidence High/.test(await pvVer(p)), 'proximity 500 should include it: ' + await pvVer(p));
+});
+
+await test('purview: Any minMatches=2 needs two distinct supporting elements', async p => {
+  await pvSetup(p, 'card card 4111 1111 1111 1111');
+  await p.click('#pvb [data-padds]'); await p.fill('#pvb [data-ps="1"] [data-pk=sv]', 'expiry');
+  await p.fill('#pvb [data-pp="0"] [data-pk=preq]', ''); await p.fill('#pvb [data-pp="0"] [data-pk=pany]', 'S1, S2');
+  await p.fill('#pvb [data-pp="0"] [data-pk=pamin]', '2'); await p.waitForTimeout(900);
+  expect(/Highest confidence Low/.test(await pvVer(p)), 'one element twice is not two matches: ' + await pvVer(p));
+  await p.fill('#doc', 'card expiry 4111 1111 1111 1111'); await p.waitForTimeout(900);
+  expect(/Highest confidence High/.test(await pvVer(p)), 'two distinct elements should give High: ' + await pvVer(p));
+});
+
+await test('purview: a primary regex with two capturing groups shows the rejection', async p => {
+  await pvSetup(p, 'card 4111 1111 1111 1111');
+  await p.fill('#pvb [data-pk=re]', '(\\d{4}) (\\d{4})'); await p.waitForTimeout(900);
+  expect(/Rejected/.test(await p.innerText('#pve')), 'rejection text missing: ' + await p.innerText('#pve'));
+});
+
+await test('purview: exported XML parses and has the right Entity and Pattern counts', async p => {
+  await pvSetup(p, 'card 4111 1111 1111 1111');
+  await p.fill('#pvb [data-ps="0"] [data-pk=sv]', 'card & <id>'); await p.waitForTimeout(300);
+  await p.evaluate(() => { Object.defineProperty(navigator, 'clipboard', { value: { writeText: async t => { window.__c = t; } }, configurable: true }); });
+  await p.click('#pvb [data-pcopy]'); await p.waitForTimeout(200);
+  const r = await p.evaluate(() => { const x = window.__c.replace(/^<!--[\s\S]*?-->\s*/, ''); const d = new DOMParser().parseFromString(x, 'application/xml');
+    return { err: !!d.querySelector('parsererror'), e: d.getElementsByTagName('Entity').length, p: d.getElementsByTagName('Pattern').length, t: d.getElementsByTagName('Term')[0]?.textContent, id: d.getElementsByTagName('IdMatch').length }; });
+  expect(!r.err && r.e === 1 && r.p === 2 && r.id === 2 && r.t === 'card & <id>', 'XML shape: ' + JSON.stringify(r));
+});
+
 await test('every lesson accepts its own answer', async p => {
   await p.goto(BASE + '#learn'); await p.waitForTimeout(600);
   const n = await p.$$eval('#llist [data-l]', x => x.length);
