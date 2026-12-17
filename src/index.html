@@ -596,6 +596,15 @@ dialog#kbd::backdrop{background:rgb(0 0 0/.4);backdrop-filter:blur(6px)}
 /* scrolling columns: panels keep their natural height instead of shrinking and overlapping */
 .scrollmain>*{flex:none}
 @media(max-height:620px) and (min-width:1181px){body{overflow:auto;height:auto;display:block}.app{height:calc(100vh - 52px);min-height:640px}}
+/* cloudflare rules */
+.cfa{display:block;width:100%;font:13px/1.6 var(--mono);padding:8px 10px;border:0;border-radius:10px;background:var(--fill4);box-shadow:inset 0 0 0 .5px var(--sep);resize:vertical;tab-size:4}
+.cfa:focus{outline:none;box-shadow:0 0 0 3px rgb(0 145 255/.55)}
+#v-cloudflare label.f:not(.set label){margin-top:8px}
+#v-cloudflare .set{border-bottom:0;padding-bottom:0}
+.cfcaret{margin:8px 0 0;padding:8px 10px;border-radius:8px;background:var(--pan);font:13px/1.4 var(--mono);color:var(--red)}
+.cfwl{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:4px;font-size:12.5px}.cfwl:empty{display:none}.cfwl li{margin:0}
+.cfw{color:var(--warn)}
+#cftr td:nth-child(3){color:var(--mut);font-size:12.5px;overflow-wrap:anywhere}
 @media(max-width:1180px){
 body{overflow:visible;height:auto;display:block}
 .topbar{position:sticky;top:0;z-index:5;gap:12px}
@@ -622,7 +631,7 @@ nav.views{height:40px;width:100%}
 .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
 .ed,.ov{font-size:16px}
 .pf .phl,.pf textarea{font-size:16px}
-.cases textarea,select,input[type=number],input[type=text]{font-size:16px}
+.cases textarea,.cfa,select,input[type=number],input[type=text]{font-size:16px}
 .btn,.seg button,.tabs button,.nl button,.ll button,.nb{min-height:44px}
 .rw{grid-template-columns:minmax(0,1fr) 4.5em}.rw .tr{grid-column:1/-1;grid-row:2}
 .cl li,.lres li{grid-template-columns:5em minmax(0,1fr)}.cl li .lnk,.lres li .lnk{grid-column:2;justify-self:start}
@@ -658,6 +667,7 @@ nav.views{height:40px;width:100%}
 <a href="#workbench" id="nv-workbench">Workbench</a>
 <a href="#learn" id="nv-learn">Learn</a>
 <a href="#policy" id="nv-policy">Policy simulator</a>
+<a href="#cloudflare" id="nv-cloudflare">Cloudflare rules</a>
 </nav>
 <span class="priv">Runs in this browser. Nothing is sent anywhere.</span>
 <a class="kb" id="srclink" href="https://github.com/Kathan2004/Detector-Lab" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;text-decoration:none">Source</a>
@@ -977,6 +987,45 @@ nav.views{height:40px;width:100%}
 <p class="foot">Settings, patterns and lesson progress are remembered in this browser only.</p>
 </main>
 </div>
+
+<!-- ============ CLOUDFLARE RULES ============ -->
+<div id="v-cloudflare" data-view hidden class="app papp">
+<main class="mid scrollmain">
+<section class="pnl">
+<div class="status" style="margin-top:0"><span class="dot" id="cfdot"></span><div><h2 class="vh" id="cfvh" aria-live="polite">Testing</h2><p class="vs" id="cfvs"></p></div></div>
+<pre class="out cfcaret" id="cfcaret" hidden></pre>
+<ul class="cfwl" id="cfwarn"></ul>
+</section>
+<div class="bench">
+<section class="pnl">
+<div class="pth"><h2>Rule expression</h2><button class="btn" id="cfex">Reset to example</button></div>
+<textarea class="cfa" id="cfrule" rows="6" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Cloudflare rule expression"></textarea>
+<p class="foot">Cloudflare Rules language: fields, eq ne lt le gt ge contains matches in wildcard, lower() upper() url_decode() len() starts_with() ends_with() any() all(), and or not xor. Runs here only; nothing is sent to Cloudflare.</p>
+</section>
+<section class="pnl">
+<div class="pth"><h2>Sample request</h2>
+<div class="seg" role="group" aria-label="Sample requests" id="cfsamp"></div></div>
+<div class="set">
+<label class="f">Method<select id="cfmeth"><option>GET</option><option>POST</option><option>PUT</option><option>DELETE</option><option>PATCH</option><option>HEAD</option><option>OPTIONS</option></select></label>
+<label class="f">Client IP (ip.src)<input type="text" id="cfip" class="mono" spellcheck="false" autocomplete="off"></label>
+<label class="f wide" style="grid-column:1/-1">URL<input type="text" id="cfurl" class="mono" spellcheck="false" autocomplete="off"></label>
+</div>
+<label class="f">Headers, one Name: value per line<textarea class="cfa" id="cfhdr" rows="4" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea></label>
+<label class="f">Body<textarea class="cfa" id="cfbody" rows="2" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea></label>
+</section>
+</div>
+<section class="pnl">
+<div class="pth"><h2>Evaluation trace</h2></div>
+<p class="k">Every sub-expression, with the value it was tested against and whether it was true. All parts are evaluated, so you can see why a rule did or did not match.</p>
+<div class="scroll"><table><thead><tr><th>Expression</th><th>Result</th><th>Detail</th></tr></thead><tbody id="cftr"></tbody></table></div>
+</section>
+<section class="pnl">
+<div class="pth"><h2>Field values from the sample request</h2></div>
+<div class="scroll"><table class="stack"><thead><tr><th>Field</th><th>Value</th></tr></thead><tbody id="cfrows"></tbody></table></div>
+</section>
+</main>
+</div>
+
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -2066,18 +2115,18 @@ function hBuild(){D.hm=null;D.ht=null;if(!D.tr){$('#dheatk').textContent='';retu
 const hv=(n,mx)=>Math.round(Math.min(1,n/mx)*100)/100;
 
 /* ---------- keyboard shortcuts ---------- */
-const KEYS=[['/','Go to the pattern'],['?','Show these shortcuts'],['Alt + 1, 2, 3','Workbench, Learn, Policy simulator'],['Alt + Right or Left','Next or previous tool tab'],['Ctrl + S','Save the pattern under a name'],['Left or Right','Step back or forward in the step-through'],['Drag','Slide the highlighted option of any selector, or flick a switch'],['Space','Play or pause the step-through'],['Esc','Close this list']];
+const KEYS=[['/','Go to the pattern'],['?','Show these shortcuts'],['Alt + 1, 2, 3, 4','Workbench, Learn, Policy simulator, Cloudflare rules'],['Alt + Right or Left','Next or previous tool tab'],['Ctrl + S','Save the pattern under a name'],['Left or Right','Step back or forward in the step-through'],['Drag','Slide the highlighted option of any selector, or flick a switch'],['Space','Play or pause the step-through'],['Esc','Close this list']];
 function kOpen(){const d=$('#kbd');if(d.open)return;if(typeof d.showModal==='function')d.showModal();else d.setAttribute('open','')}
 function kClose(){const d=$('#kbd');if(typeof d.close==='function'&&d.open)d.close();else d.removeAttribute('open')}
 const inField=t=>t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.tagName==='SELECT'||t.isContentEditable);
 function kDown(e){const view=(location.hash||'#workbench').slice(1).split('?')[0]||'workbench';
- if(e.altKey&&!e.ctrlKey&&!e.metaKey&&/^Digit[123]$/.test(e.code)){e.preventDefault();location.hash='#'+['workbench','learn','policy'][+e.code.slice(5)-1];return}
+ if(e.altKey&&!e.ctrlKey&&!e.metaKey&&/^Digit[1234]$/.test(e.code)){e.preventDefault();location.hash='#'+['workbench','learn','policy','cloudflare'][+e.code.slice(5)-1];return}
  if(e.altKey&&(e.key==='ArrowRight'||e.key==='ArrowLeft')&&view==='workbench'){e.preventDefault();const ts=$$('[data-wt]').map(b=>b.dataset.wt);const i=ts.indexOf(WB.tab);const n=ts[(i+(e.key==='ArrowRight'?1:ts.length-1))%ts.length];wSetTab(n);$('[data-wt="'+n+'"]').focus();return}
  if((e.ctrlKey||e.metaKey)&&!e.altKey&&e.key.toLowerCase()==='s'&&view==='workbench'){e.preventDefault();const n=$('#wsvn');n.focus();n.select();$('#wsvk').textContent='Type a name and press Enter to save.';return}
  if(e.key==='Escape'&&$('#kbd').open){kClose();return}
  if(inField(e.target)||e.ctrlKey||e.metaKey||e.altKey)return;
  if(e.key==='?'){e.preventDefault();kOpen();return}
- if(e.key==='/'){e.preventDefault();const id=view==='learn'?'#lpat':view==='policy'?'#doc':'#wpat';const el=$(id);if(el)el.focus();return}
+ if(e.key==='/'){e.preventDefault();const id=view==='learn'?'#lpat':view==='policy'?'#doc':view==='cloudflare'?'#cfrule':'#wpat';const el=$(id);if(el)el.focus();return}
  if(view==='learn'&&D.tr&&(e.key==='ArrowRight'||e.key==='ArrowLeft')&&!e.target.closest('#debugger,input[type=range]')){e.preventDefault();dStop();dTo(D.i+(e.key==='ArrowRight'?1:-1));return}
  if(view==='learn'&&D.tr&&(e.key===' '||e.key==='Spacebar')&&!e.target.closest('button,a,[role=button]')){e.preventDefault();dPlay()}}
 
@@ -2292,16 +2341,186 @@ function slStart(){$$('nav.views,.seg,.tabs,#wlib,#llist').forEach(slMount);if(d
  st.addEventListener('pointermove',e=>{if(sx==null||e.pointerId!==sid)return;const d=Math.round((e.clientX-sx)/12);if(D.i!==si+d)dTo(si+d)});
  const se=()=>{sx=null};st.addEventListener('pointerup',se);st.addEventListener('pointercancel',se)}
 
+/* ================= Cloudflare rules emulator ================= */
+/* A recursive descent parser and evaluator for the Rules language (WAF custom rule expressions). It runs here only: no network, no Cloudflare account. */
+const CFFLD={'http.host':'s','http.request.method':'s','http.request.uri':'s','http.request.uri.path':'s','http.request.uri.query':'s','http.request.full_uri':'s','http.user_agent':'s','http.referer':'s','http.cookie':'s','http.request.body.raw':'s','ip.src':'ip','ssl':'b','http.request.headers':'map','http.request.uri.args':'map','http.request.headers.names':'a','http.request.headers.values':'a','http.request.uri.args.names':'a'};
+const CFFN={lower:[1,1],upper:[1,1],url_decode:[1,1],len:[1,1],starts_with:[2,2],ends_with:[2,2],any:[1,1],all:[1,1]};
+const CFCMP=['eq','ne','lt','le','gt','ge','contains','matches','in','wildcard'];
+const CFBODY=8192;
+function cfLex(s){const T=[],OPS=['==','!=','&&','||','^^','<=','>=','!','~','<','>','(',')','{','}','[',']',',','*'];let i=0;
+ while(i<s.length){const c=s[i];if(/\s/.test(c)){i++;continue}const rest=s.slice(i);let m;
+  if(m=/^r(#*)"/.exec(rest)){const cl='"'+m[1],st=i+m[0].length,j=s.indexOf(cl,st);if(j<0)throw{msg:'Raw string is not closed',pos:i};T.push({k:'str',v:s.slice(st,j),p:i,e:j+cl.length,raw:1});i=j+cl.length;continue}
+  if(c==='"'){let v='',j=i+1;for(;;j++){if(j>=s.length)throw{msg:'String is not closed',pos:i};const d=s[j];if(d==='"')break;
+    if(d==='\\'){const n=s[j+1];if(n==='"'||n==='\\'){v+=n;j++}else if(n==='x'&&/^[0-9a-fA-F]{2}$/.test(s.slice(j+2,j+4))){v+=String.fromCharCode(parseInt(s.slice(j+2,j+4),16));j+=3}else throw{msg:'Bad escape in string: only \\" \\\\ and \\xNN are allowed (use r"..." for backslashes)',pos:j}}else v+=d}
+   T.push({k:'str',v,p:i,e:j+1});i=j+1;continue}
+  if(m=/^\d+\.\d+\.\d+\.\d+(?:\/\d+)?/.exec(rest)||/^(?:[0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F.:]*(?:\/\d+)?/.exec(rest)){T.push({k:'ip',v:m[0],p:i,e:i+m[0].length});i+=m[0].length;continue}
+  if(m=/^\d+/.exec(rest)){T.push({k:'num',v:m[0],p:i,e:i+m[0].length});i+=m[0].length;continue}
+  if(m=/^[A-Za-z_][A-Za-z0-9_.]*/.exec(rest)){T.push({k:'id',v:m[0],p:i,e:i+m[0].length});i+=m[0].length;continue}
+  const o=OPS.find(x=>rest.startsWith(x));if(!o)throw{msg:'Unexpected character "'+c+'"',pos:i};T.push({k:'op',v:o,p:i,e:i+o.length});i+=o.length}
+ return T}
+function cfIp(t){const[a,l]=t.split('/');let n=0n,v,max;
+ if(a.includes(':')){v=6;max=128;const pr=a.split('::');if(pr.length>2)return null;const ex=x=>x?x.split(':'):[],h=ex(pr[0]),tl=pr.length>1?ex(pr[1]):[];
+  if(pr.length===1?h.length!==8:h.length+tl.length>7)return null;const g=[...h,...Array(8-h.length-tl.length).fill('0'),...tl];
+  if(!g.every(x=>/^[0-9a-f]{1,4}$/i.test(x)))return null;for(const x of g)n=n*65536n+BigInt(parseInt(x,16))}
+ else{v=4;max=32;const g=a.split('.');if(g.length!==4||!g.every(x=>/^\d{1,3}$/.test(x)&&+x<256))return null;for(const x of g)n=n*256n+BigInt(x)}
+ const len=l===undefined?max:+l;if(len>max)return null;return{n,v,len,max}}
+const cfInIp=(r,a)=>r.v===a.v&&(a.n>>BigInt(r.max-r.len))===(r.n>>BigInt(r.max-r.len));
+/* Rust regex crate: no look-around, no backreferences, no possessive or atomic groups. Returns what Cloudflare rejects plus a JS translation. */
+function cfRust(p){const bad=new Set(),note=[];let out='',fl='',q=0,cls=0,i=0;
+ const m0=/^\(\?([a-zA-Z]+)\)/.exec(p);if(m0){for(const c of m0[1])if('ims'.includes(c))fl+=c;else note.push('The inline flag "'+c+'" is valid in Rust but is not emulated here');i=m0[0].length}
+ const LA='Look-ahead and look-behind ((?= (?! (?<= (?<!) are not supported: the engine runs in linear time and cannot look around or backtrack.',BR='Backreferences (\\1, \\k<name>) are not supported for the same reason: they need backtracking.',AT='Atomic groups (?>...) and possessive quantifiers (a++, a*+) are not supported.';
+ for(;i<p.length;i++){const c=p[i],n=p[i+1];
+  if(c==='\\'){if(n===undefined){out+=c;break}
+   if(!cls&&/[1-9]/.test(n))bad.add(BR);else if(n==='k')bad.add(BR);
+   else if(n==='Z')bad.add('\\Z is not supported, use \\z for the end of the text.');
+   else if(n==='G'||n==='c')bad.add('\\'+n+' is a JavaScript, PCRE or Perl escape that Rust rejects.');
+   else if(n==='0')bad.add('Octal escapes such as \\0 are not supported, use \\x00.');
+   out+=!cls&&n==='A'?'^':!cls&&n==='z'?'$':c+n;i++;q=0;continue}
+  if(cls){if(c===']')cls=0;out+=c;continue}
+  if(c==='['){cls=1;out+=c;if(n==='^'){out+='^';i++}if(p[i+1]===']'){out+='\\]';i++}q=0;continue}
+  if(c==='('&&n==='?'){const r=p.slice(i+2,i+4);
+   if(r[0]==='='||r[0]==='!'||(r[0]==='<'&&(r[1]==='='||r[1]==='!')))bad.add(LA);else if(r[0]==='>')bad.add(AT);
+   else if(r[0]==='#')bad.add('Comment groups (?#...) are not supported.');else if(r[0]==='P'&&r[1]==='=')bad.add(BR);
+   if(r[0]==='P'&&r[1]==='<'){out+='(?<';i+=3}else{out+='(?';i++}q=0;continue}
+  const qm=c==='{'?/^\{\d+(?:,\d*)?\}/.exec(p.slice(i)):null;
+  if(c==='+'||c==='*'||c==='?'||qm){if(q===1&&c==='+'){bad.add(AT);q=2;continue}if(q===1&&c==='?'){q=2;out+=c;continue}q=1;if(qm){out+=qm[0];i+=qm[0].length-1;continue}out+=c;continue}
+  q=0;out+=c}
+ return{bad:[...bad],note,js:out,fl}}
+/* shortcut: JS RegExp without the u flag, so Unicode classes (\d, \w) differ from Rust on non-ASCII text; upgrade by translating classes. */
+const cfWild=(p,strict)=>{let r='';for(let i=0;i<p.length;i++){const c=p[i];if(c==='*')r+='.*';else if(c==='\\'&&p[i+1]==='*'){r+='\\*';i++}else r+=c.replace(/[.*+?^${}()|[\]\\\/]/g,'\\$&')}return new RegExp('^'+r+'$',strict?'s':'si')};
+function cfParse(src){const T=cfLex(src),W=[],err=(msg,pos)=>{throw{msg,pos}};let i=0,rx=0;
+ const eof=()=>i>=T.length,pos=()=>eof()?src.length:T[i].p;
+ const kw=w=>{const t=T[i];return t&&t.k==='id'&&t.v===w?t:null},op=o=>{const t=T[i];return t&&t.k==='op'&&t.v===o?t:null};
+ const bin=(sub,w,sy,t)=>()=>{let a=sub();for(;;){if(!(kw(w)||op(sy)))break;i++;const b=sub();a={t,a,b,s:a.s,e:b.e}}return a};
+ const not=()=>{const o=kw('not')||op('!');if(o){i++;const a=not();return{t:'not',a,s:o.p,e:a.e}}return cmp()};
+ const and=bin(not,'and','&&','and'),xor=bin(and,'xor','^^','xor'),or=bin(xor,'or','||','or');
+ const lit=t=>{if(t.k==='str')return{t:'lit',v:t.v,s:t.p,e:t.e,raw:t.raw};if(t.k==='num')return{t:'lit',v:+t.v,s:t.p,e:t.e};
+  if(t.k==='ip'){const v=cfIp(t.v);if(!v)err('"'+t.v+'" is not a valid IP address or range',t.p);return{t:'lit',v,s:t.p,e:t.e}}return null};
+ function cmp(){const a=opd(),t=T[i];if(!t)return a;let o=null;
+  if(t.k==='op')o={'==':'eq','!=':'ne','<':'lt','<=':'le','>':'gt','>=':'ge','~':'matches'}[t.v];
+  else if(t.k==='id'){if(CFCMP.includes(t.v))o=t.v;else if(t.v==='strict'&&T[i+1]&&T[i+1].v==='wildcard'){i++;o='swildcard'}}
+  if(!o)return a;i++;let b;
+  if(o==='in'){const br=op('{');if(!br)err('"in" needs a {set} of values, for example in {1 2 3} or in {10.0.0.0/8}',pos());i++;const items=[];
+   while(!op('}')){if(eof())err('Missing closing } for this set',br.p);if(op(',')){i++;continue}const x=T[i],l=lit(x);if(!l)err('A set can hold only strings, numbers and IP ranges',x.p);items.push(l);i++}
+   b={t:'set',items,s:br.p,e:T[i].e};i++}
+  else b=opd();
+  const n={t:'cmp',op:o,a,b,s:a.s,e:b.e};
+  if(o==='matches'||o==='wildcard'||o==='swildcard'){if(b.t!=='lit'||typeof b.v!=='string')err('"'+(o==='matches'?'matches':'wildcard')+'" needs a string literal on the right',b.s);
+   if(o==='matches'){const r=cfRust(b.v);for(const x of r.bad)W.push({k:'warn',msg:'Cloudflare rejects this pattern ('+JSON.stringify(b.v)+'): '+x});for(const x of r.note)W.push({k:'note',msg:x});
+    if(!rx++)W.push({k:'info',msg:'The matches operator needs a Business or Enterprise plan on Cloudflare (and the Rust regex syntax).'});
+    try{n.re=new RegExp(r.js,[...new Set(r.fl)].join(''))}catch(e){if(!r.bad.length)err('Invalid regular expression: '+e.message,b.s);n.re=null}}
+   else n.re=cfWild(b.v,o==='swildcard')}
+  return n}
+ function opd(){const t=T[i];if(!t)err('The rule ends where a value was expected',src.length);
+  if(t.k==='op'&&t.v==='('){i++;const n=or();if(!op(')'))err('Missing closing parenthesis for this "("',t.p);i++;return n}
+  const l=lit(t);if(l){i++;return l}
+  if(t.k!=='id'||CFCMP.includes(t.v)||['and','or','not','xor','strict'].includes(t.v))err('Unexpected "'+src.slice(t.p,t.e)+'" where a value was expected',t.p);
+  i++;if(t.v==='true'||t.v==='false')return{t:'lit',v:t.v==='true',s:t.p,e:t.e};
+  if(op('(')){const f=CFFN[t.v];if(!f)err('Unknown function "'+t.v+'". Supported: '+Object.keys(CFFN).join(', '),t.p);i++;const args=[];
+   while(!op(')')){if(eof())err('Missing closing parenthesis for this call',t.p);if(op(',')){i++;continue}args.push(or())}
+   const cl=T[i];i++;if(args.length<f[0]||args.length>f[1])err(t.v+'() takes '+f[0]+' argument'+(f[0]>1?'s':'')+', got '+args.length,t.p);return{t:'fn',n:t.v,args,s:t.p,e:cl.e}}
+  const ty=CFFLD[t.v];if(!ty)err('Unknown field "'+t.v+'"',t.p);let n={t:'fld',n:t.v,s:t.p,e:t.e};
+  while(op('[')){const x=T[++i];i++;if(!x)err('Missing ] at the end of the rule',src.length);
+   if(x.k==='op'&&x.v==='*')n={t:'star',a:n};else if(x.k==='num')n={t:'idx',a:n,i:+x.v};
+   else if(x.k==='str'&&ty==='map'&&n.t==='fld')n={t:'key',a:n,k:x.v};else err('Expected a name in quotes (headers and uri.args only), a number or * inside [ ]',x.p);
+   if(!op(']'))err('Missing ]',pos());n.s=t.p;n.e=T[i].e;i++}
+  if(ty==='map'&&n.t==='fld')err('"'+t.v+'" needs a key, for example '+t.v+'["name"]',t.p);return n}
+ if(!T.length)err('The rule is empty',0);
+ const ast=or();if(!eof()){const t=T[i];err(t.v===')'?'Unbalanced parenthesis: this ) has no matching (':'Unexpected "'+src.slice(t.p,t.e)+'". Expected a comparison operator ('+CFCMP.join(', ')+'), and, or, xor, or the end of the rule',t.p)}
+ return{ast,W}}
+function cfReq(q){const m=/^(?:([a-z][a-z0-9+.-]*):\/\/)?([^\/?#]*)([^?#]*)(?:\?([^#]*))?/i.exec((q.url||'').trim());
+ const sch=(m[1]||'https').toLowerCase(),auth=m[2],path=m[3]||'/',qs=m[4]||'',H={},A={};
+ for(const l of(q.hdr||'').split('\n')){const j=l.indexOf(':');if(j>0)(H[l.slice(0,j).trim().toLowerCase()]=H[l.slice(0,j).trim().toLowerCase()]||[]).push(l.slice(j+1).trim())}
+ const dec=s=>{try{return decodeURIComponent(s.replace(/\+/g,' '))}catch(e){return s}};
+ for(const kv of qs.split('&')){if(!kv)continue;const j=kv.indexOf('='),k=dec(j<0?kv:kv.slice(0,j));(A[k]=A[k]||[]).push(j<0?'':dec(kv.slice(j+1)))}
+ const uri=path+(qs?'?'+qs:''),first=n=>(H[n]||[''])[0];
+ /* Cloudflare semantics used: header names are lowercase; uri = path + query; full_uri keeps scheme, host and port; http.host has no port; a missing header is "" (strings) or an empty array. */
+ return{H,A,ipraw:(q.ip||'').trim(),ip:cfIp((q.ip||'').trim()),f:{'http.host':auth.replace(/:\d+$/,'').toLowerCase(),'http.request.method':(q.method||'GET').toUpperCase(),'http.request.uri':uri,'http.request.uri.path':path,'http.request.uri.query':qs,'http.request.full_uri':sch+'://'+auth+uri,
+  'http.user_agent':first('user-agent'),'http.referer':first('referer'),'http.cookie':(H.cookie||[]).join('; '),'http.request.body.raw':q.body||'','ssl':sch==='https','http.request.headers.names':Object.keys(H),'http.request.headers.values':Object.values(H).flat(),'http.request.uri.args.names':Object.keys(A)}}}
+const cfFmt=v=>v&&v.n!==undefined?(v.v===4?'IPv4':'IPv6')+' range':Array.isArray(v)?'['+v.map(cfFmt).join(', ')+']':v===undefined?'(not present)':typeof v==='string'?JSON.stringify(v.length>90?v.slice(0,90)+'...':v):String(v);
+function cfStars(n,o){o=o||[];if(n&&typeof n==='object'){if(n.t==='star')o.push(n);for(const k of['a','b','args','items'])if(n[k])Array.isArray(n[k])?n[k].forEach(x=>cfStars(x,o)):cfStars(n[k],o)}return o}
+function cfEval(src,q){let P;try{P=cfParse(src)}catch(e){if(e&&e.msg!==undefined)return{err:e,warn:[]};throw e}
+ const R=cfReq(q),tr=[],S=new Map(),txt=n=>src.slice(n.s,n.e),warn=P.W;
+ const tl=(n,d,note)=>{const e={d,x:txt(n),v:null,note:note||''};tr.push(e);return e};
+ const bv=(n,d)=>{const x=ev(n,d);if(typeof x!=='boolean')throw{msg:'"'+txt(n)+'" is not a true/false expression',pos:n.s};if(n.t==='fld'||n.t==='lit')tl(n,d).v=x;return x};
+ const tyn=v=>v&&v.n!==undefined?'an IP address':'a '+(typeof v==='boolean'?'true/false value':typeof v);
+ const one=(op,a,b,n,re)=>{const ia=a&&a.n!==undefined,ib=b&&b.n!==undefined;
+  if(ia||ib){if(!(ia&&ib))throw{msg:'Type mismatch: left is '+tyn(a)+', right is '+tyn(b),pos:n.s};if(op==='eq'||op==='in')return cfInIp(b,a);if(op==='ne')return!cfInIp(b,a);throw{msg:'"'+op+'" does not work on IP addresses',pos:n.s}}
+  if(op==='in')op='eq';
+  if(typeof a!==typeof b)throw{msg:'Type mismatch: left is '+tyn(a)+', right is '+tyn(b),pos:n.s};
+  if(op==='eq')return a===b;if(op==='ne')return a!==b;
+  if(typeof a==='number'){if(op==='lt')return a<b;if(op==='le')return a<=b;if(op==='gt')return a>b;if(op==='ge')return a>=b}
+  else if(typeof a==='string'){if(op==='contains')return a.includes(b);
+   if(op==='matches'||op==='wildcard'||op==='swildcard'){if(!re)throw{msg:'Cloudflare would reject this pattern (see the warnings), so it cannot be run here',pos:n.b.s};
+    if(a.length>CFBODY)throw{msg:'The value is over '+CFBODY+' bytes: not tested here',pos:n.a.s};
+    /* shortcut: Rust regex is linear time, so Rust-compatible patterns on under 8 KB are run as JS RegExp; the structural check below blocks nested repetition that would hang JS. Upgrade: run in the Runner. */
+    if(op==='matches'&&a.length>18&&(()=>{try{return wStatic(re.source).length}catch(e){return 0}})())throw{msg:'Not run: this pattern has nested repetition that could freeze the page in JavaScript (Rust would run it in linear time)',pos:n.b.s};
+    re.lastIndex=0;return re.test(a)}}
+  throw{msg:'"'+op+'" does not work on '+tyn(a),pos:n.s}};
+ const val=(n,d)=>{switch(n.t){
+  case'lit':return n.v;
+  case'fld':if(n.n==='ip.src'){if(!R.ip)throw{msg:'Client IP '+JSON.stringify(R.ipraw)+' is not a valid IPv4 or IPv6 address',pos:n.s};return R.ip}return R.f[n.n];
+  case'key':return n.a.n==='http.request.headers'?R.H[n.k.toLowerCase()]||[]:R.A[n.k]||[];
+  case'idx':{const a=ev(n.a,d);if(!Array.isArray(a))throw{msg:'[n] needs an array',pos:n.s};return a[n.i]}
+  case'star':if(!S.has(n))throw{msg:'[*] can only be used inside any() or all()',pos:n.s};return S.get(n)}};
+ const ev=(n,d)=>{switch(n.t){
+  case'or':case'and':case'xor':{const e=tl(n,d),a=bv(n.a,d+1),b=bv(n.b,d+1);e.note='left '+a+', right '+b;return e.v=n.t==='or'?a||b:n.t==='and'?a&&b:a!==b}
+  case'not':{const e=tl(n,d);return e.v=!bv(n.a,d+1)}
+  case'cmp':{const e=tl(n,d),a=ev(n.a,d+1),b=n.b.t==='set'?n.b.items.map(x=>x.v):ev(n.b,d+1);e.note='left = '+cfFmt(a);
+   /* Array semantics: a comparison on an array is true when any element matches (for ne too, as any(x != v)). Out of range [n] is absent, so false. */
+   const f=x=>x===undefined?false:n.op==='in'?b.some(y=>one('in',x,y,n)):one(n.op,x,b,n,n.re);
+   return e.v=Array.isArray(a)?a.some(f):f(a)}
+  case'fn':{const N=n.n,A=n.args;
+   if(N==='any'||N==='all'){const e=tl(n,d),st=cfStars(A[0]);if(!st.length)throw{msg:N+'() needs an array with [*], for example '+N+'(http.request.headers.names[*] contains "x")',pos:n.s};
+    const arr=ev(st[0].a,d),key=txt(st[0].a);if(!Array.isArray(arr))throw{msg:'[*] needs an array',pos:st[0].s};
+    const rs=arr.map((el,k)=>{st.forEach(s=>{if(txt(s.a)===key)S.set(s,el)});const x={d:d+1,x:'element '+(k+1)+' = '+cfFmt(el),v:null,note:''};tr.push(x);return x.v=bv(A[0],d+2)});
+    e.note=arr.length+' element'+(arr.length===1?'':'s');return e.v=N==='any'?rs.some(Boolean):rs.every(Boolean)}
+   if(N==='starts_with'||N==='ends_with'){const e=tl(n,d),a=ev(A[0],d+1),b=ev(A[1],d+1);e.note='value = '+cfFmt(a);const f=x=>{if(typeof x!=='string'||typeof b!=='string')throw{msg:N+'() works on strings',pos:n.s};return N==='starts_with'?x.startsWith(b):x.endsWith(b)};return e.v=Array.isArray(a)?a.some(f):f(a)}
+   const a=ev(A[0],d),f=x=>{if(typeof x!=='string')throw{msg:N+'() works on strings',pos:n.s};return N==='lower'?x.toLowerCase():N==='upper'?x.toUpperCase():N==='len'?new TextEncoder().encode(x).length:(()=>{try{return decodeURIComponent(x)}catch(z){return x}})()};
+   return Array.isArray(a)?a.map(f):f(a)}  /* functions map over arrays elementwise */
+  default:return val(n,d)}};
+ const out={warn,fields:R.f,R,trace:tr};
+ try{out.v=bv(P.ast,0)}catch(e){if(e&&e.msg!==undefined)out.err=e;else throw e}
+ return out}
+/* ---------- Cloudflare rules view ---------- */
+const CFKEY='dlp-lab-cf-v1';
+const CFDEF=()=>({rule:'(http.request.uri.path contains "/admin" and not ip.src in {10.0.0.0/8}) or http.user_agent matches "(?i)sqlmap"',method:'GET',url:'https://www.example.com/admin/login?id=1',hdr:'User-Agent: sqlmap/1.7.2\nAccept: */*',ip:'203.0.113.9',body:''});
+const CFS={scanner:{n:'Scanner on /admin',method:'GET',url:'https://www.example.com/admin/login?id=1',hdr:'User-Agent: sqlmap/1.7.2\nAccept: */*',ip:'203.0.113.9',body:''},
+ browser:{n:'Normal visitor',method:'GET',url:'https://www.example.com/products?page=2&sort=price',hdr:'User-Agent: Mozilla/5.0 (X11; Linux x86_64) Firefox/126.0\nAccept: text/html\nReferer: https://www.example.com/\nCookie: session=abc123',ip:'198.51.100.7',body:''},
+ internal:{n:'Internal admin',method:'GET',url:'https://www.example.com/admin/',hdr:'User-Agent: curl/8.4.0',ip:'10.1.2.3',body:''},
+ login:{n:'Login POST',method:'POST',url:'https://www.example.com/api/login',hdr:'User-Agent: Mozilla/5.0\nContent-Type: application/json\nX-Forwarded-For: 203.0.113.50',ip:'203.0.113.50',body:'{"user":"admin","pass":"x"}'},
+ traversal:{n:'Path traversal',method:'GET',url:'http://www.example.com/download?file=..%2F..%2Fetc%2Fpasswd',hdr:'User-Agent: python-requests/2.31',ip:'192.0.2.44',body:''}};
+let CF=CFDEF(),cfT;
+const cfSave=()=>{try{localStorage.setItem(CFKEY,JSON.stringify(CF))}catch(e){}};
+const CFIDS={rule:'#cfrule',method:'#cfmeth',url:'#cfurl',hdr:'#cfhdr',ip:'#cfip',body:'#cfbody'};
+function cfRun(){clearTimeout(cfT);const r=cfEval(CF.rule,CF),vh=$('#cfvh'),dot=$('#cfdot');let s='',sm=r.err?'':r.v?'The rule expression is true for this request, so its action would run.':'The rule expression is false for this request, so it would not run.';
+ const w=r.warn.filter(x=>x.k==='warn'),inf=r.warn.filter(x=>x.k!=='warn');
+ vh.textContent=r.err?'ERROR':r.v?'MATCH':'NO MATCH';vh.className='vh '+(r.err||r.v?'hit':'good');dot.className='dot '+(r.err||r.v?'hit':'good');
+ if(r.err){const L=CF.rule.slice(0,r.err.pos).split('\n'),ls=L.slice(0,-1).join('\n').length+(L.length>1?1:0),line=CF.rule.slice(ls).split('\n')[0];
+  sm='Error at position '+r.err.pos+': '+r.err.msg;s=line+'\n'+' '.repeat(r.err.pos-ls)+'^'}
+ $('#cfvs').textContent=sm;$('#cfcaret').textContent=s;$('#cfcaret').hidden=!s;
+ $('#cfwarn').innerHTML=w.map(x=>'<li class="cfw">Warning: '+esc(x.msg)+'</li>').join('')+inf.map(x=>'<li class="k">'+esc(x.msg)+'</li>').join('');
+ const R0=r.R||cfReq(CF),fm=Object.assign({},R0.f,{'http.request.headers':Object.keys(R0.H).length?R0.H:'(none)','http.request.uri.args':Object.keys(R0.A).length?R0.A:'(none)','ip.src':CF.ip});
+ $('#cfrows').innerHTML=Object.keys(CFFLD).map(k=>'<tr><td><code>'+k+'</code></td><td class="v">'+esc(typeof fm[k]==='object'&&!Array.isArray(fm[k])?JSON.stringify(fm[k]):cfFmt(fm[k]))+'</td></tr>').join('');
+ $('#cftr').innerHTML=(r.trace||[]).map(e=>'<tr><td class="v" style="padding-left:'+(e.d*18)+'px" title="'+esc(e.x)+'">'+esc(e.x.length>110?e.x.slice(0,110)+'...':e.x)+'</td><td><span class="pill '+(e.v?'g':'')+'"><b>'+(e.v===null?'-':e.v)+'</b></span></td><td>'+esc(e.note)+'</td></tr>').join('')||'<tr><td colspan="3" class="empty">'+(r.err?'Nothing was evaluated: fix the error above.':'')+'</td></tr>'}
+function cfFill(){for(const k in CFIDS)$(CFIDS[k]).value=CF[k]}
+function startCF(d){if(d&&typeof d==='object'){const f=CFDEF();for(const k in f)if(typeof d[k]===typeof f[k])CF[k]=d[k]}
+ try{const o=JSON.parse(localStorage.getItem(CFKEY)||'null');if(o&&typeof o==='object'){const f=CFDEF();for(const k in f)if(typeof o[k]===typeof f[k])CF[k]=o[k]}}catch(e){}
+ $('#cfsamp').innerHTML=Object.keys(CFS).map(k=>'<button data-cs="'+k+'">'+CFS[k].n+'</button>').join('');
+ cfFill();for(const k in CFIDS)$(CFIDS[k]).addEventListener('input',e=>{CF[k]=e.target.value;cfSave();clearTimeout(cfT);cfT=setTimeout(cfRun,120)});
+ $('#cfsamp').addEventListener('click',e=>{const b=e.target.closest('[data-cs]');if(!b)return;const s=CFS[b.dataset.cs];for(const k in CFIDS)if(k!=='rule')CF[k]=s[k];cfFill();cfSave();cfRun()});
+ $('#cfex').addEventListener('click',()=>{CF.rule=CFDEF().rule;cfFill();cfSave();cfRun()});cfRun()}
+
 /* ================= views ================= */
-const VIEWS=['workbench','learn','policy'];
+const VIEWS=['workbench','learn','policy','cloudflare'];
 function route(){const h=(location.hash||'').slice(1);const v=VIEWS.includes(h)?h:h==='debugger'?'learn':'workbench';
  $$('[data-view]').forEach(x=>x.hidden=x.id!=='v-'+v);
  VIEWS.forEach(n=>{const a=$('#nv-'+n);if(n===v)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
  if(v==='policy'){size();draw()}if(v==='workbench'){wSize();wpf.fit()}if(v==='learn'){lpf.fit();dpf.fit()}}
 function boot(data){data=data&&typeof data==='object'?data:{};
- startPolicy(data.pol);startWB(data.wb);startLearn(data.ln);vStart();slStart();
+ startPolicy(data.pol);startWB(data.wb);startLearn(data.ln);startCF(data.cf);vStart();slStart();
  addEventListener('hashchange',route);route()}
-window.claude?.hot?.snapshot?.(()=>({pol:S,wb:WB,ln:LN}));
+window.claude?.hot?.snapshot?.(()=>({pol:S,wb:WB,ln:LN,cf:CF}));
 window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data??{});
 
 }

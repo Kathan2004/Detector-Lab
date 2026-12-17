@@ -4,6 +4,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+- Cloudflare rules tab: an in-browser emulator for WAF custom rule expressions (the Rules language). Enter a rule and a sample request (method, URL, headers, client IP, body) and see MATCH, NO MATCH or ERROR, the computed field values, and a trace of every sub-expression. Errors show the character position, and `matches` patterns are checked for syntax the Rust regex engine rejects (look-around, backreferences, possessive quantifiers, atomic groups). Runs offline; nothing is sent anywhere.
+
 ### Changed
 - Workbench starts blank. Your own pattern now clears the library pattern's test cases and check instead of keeping them.
 - Policy simulator starts with no detectors. Add built-in detectors, your saved workbench patterns, or any number of new patterns for this scan only (they are not added to the saved list); each card has Remove.

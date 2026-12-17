@@ -117,6 +117,48 @@ await test('several custom detectors run together, then remove cleanly', async p
   expect((await p.innerText('#vh')).startsWith('Add a detector'), 'removing both should empty the policy');
 });
 
+await test('cloudflare rules: the example rule matches a scanner and not a visitor', async p => {
+  await p.goto(BASE + '#cloudflare'); await p.waitForTimeout(500);
+  expect(await p.innerText('#cfvh') === 'MATCH', 'example should match, got ' + await p.innerText('#cfvh'));
+  expect((await p.innerText('#cftr')).includes('contains'), 'trace should list the sub-expressions');
+  await p.click('[data-cs=browser]'); await p.waitForTimeout(300);
+  expect(await p.innerText('#cfvh') === 'NO MATCH', 'visitor should not match, got ' + await p.innerText('#cfvh'));
+  await p.click('[data-cs=internal]'); await p.waitForTimeout(300);
+  expect(await p.innerText('#cfvh') === 'NO MATCH', 'internal IP should not match');
+});
+
+await test('cloudflare rules: a look-ahead pattern is flagged as rejected by the Rust regex engine', async p => {
+  await p.goto(BASE + '#cloudflare'); await p.waitForTimeout(400);
+  await p.fill('#cfrule', 'http.request.uri.path matches "^/admin(?=/)"'); await p.waitForTimeout(400);
+  expect((await p.innerText('#cfwarn')).includes('Look-ahead'), 'expected a look-ahead warning: ' + await p.innerText('#cfwarn'));
+  expect((await p.innerText('#cfwarn')).includes('Business or Enterprise'), 'expected the plan note');
+});
+
+await test('cloudflare rules: a syntax error shows its position', async p => {
+  await p.goto(BASE + '#cloudflare'); await p.waitForTimeout(400);
+  await p.fill('#cfrule', 'http.host eq "a" and (http.user_agent contains "x"'); await p.waitForTimeout(400);
+  expect(await p.innerText('#cfvh') === 'ERROR', 'expected ERROR');
+  expect(/Error at position 21/.test(await p.innerText('#cfvs')), 'position missing: ' + await p.innerText('#cfvs'));
+  await p.fill('#cfrule', 'http.nope eq "a"'); await p.waitForTimeout(400);
+  expect(/Error at position 0: Unknown field/.test(await p.innerText('#cfvs')), 'unknown field: ' + await p.innerText('#cfvs'));
+});
+
+await test('cloudflare rules: evaluator semantics', async p => {
+  await p.goto(BASE + '#cloudflare'); await p.waitForTimeout(400);
+  const r = await p.evaluate(() => {
+    const q = { method: 'POST', url: 'https://Shop.example.com:8443/a/b?x=1&x=2&y=%41', hdr: 'User-Agent: Curl/8\nX-Test: one\nX-Test: two', ip: '10.1.2.3', body: 'hello' };
+    const t = s => { const o = cfEval(s, q); return o.err ? 'E:' + o.err.pos : o.v; };
+    return [t('http.host eq "shop.example.com"'), t('http.request.full_uri eq "https://Shop.example.com:8443/a/b?x=1&x=2&y=%41"'),
+      t('any(http.request.uri.args["x"][*] eq "2")'), t('http.request.uri.args["y"][0] eq "A"'), t('lower(http.user_agent) eq "curl/8"'),
+      t('any(http.request.headers["x-test"][*] eq "two")'), t('all(http.request.headers["x-test"][*] eq "one")'),
+      t('ip.src in {10.0.0.0/8 192.168.0.0/16}'), t('ip.src in {192.168.0.0/16}'), t('len(http.request.body.raw) ge 5 and ssl'),
+      t('not (http.request.method eq "GET") xor false'), t('http.user_agent wildcard "curl*"'), t('http.user_agent strict wildcard "curl*"'),
+      t('http.request.uri.path matches r"^/a/\\w$"'), t('http.request.uri.path eq r#"/a/b"#'), t('starts_with(http.request.uri.path, "/a")'), t('http.host bogus "x"')];
+  });
+  const want = [true, true, true, true, true, true, false, true, false, true, true, true, false, true, true, true, 'E:10'];
+  expect(JSON.stringify(r) === JSON.stringify(want), 'got ' + JSON.stringify(r));
+});
+
 await test('every lesson accepts its own answer', async p => {
   await p.goto(BASE + '#learn'); await p.waitForTimeout(600);
   const n = await p.$$eval('#llist [data-l]', x => x.length);
