@@ -1022,7 +1022,7 @@ nav.views{height:40px;width:100%}
 <!-- ============ CLOUDFLARE RULES ============ -->
 <div id="v-cloudflare" data-view hidden class="app papp">
 <main class="mid scrollmain">
-<section class="pnl"><div class="pth"><h2>WAF rules</h2><div class="seg" role="group" aria-label="WAF" id="cfmode"><button data-cm="cf" aria-pressed="true">Cloudflare</button><button data-cm="aws" aria-pressed="false">AWS WAF</button></div></div></section>
+<section class="pnl"><div class="pth"><h2>WAF rules</h2><div class="seg" role="group" aria-label="WAF" id="cfmode"><button data-cm="cf" aria-pressed="true">Cloudflare</button><button data-cm="aws" aria-pressed="false">AWS WAF</button><button data-cm="azure" aria-pressed="false">Azure WAF</button></div></div></section>
 <section class="pnl">
 <div class="status" style="margin-top:0"><span class="dot" id="cfdot"></span><div><h2 class="vh" id="cfvh" aria-live="polite">Testing</h2><p class="vs" id="cfvs"></p></div></div>
 <button class="btn" id="cfrun" hidden>Run</button>
@@ -1035,6 +1035,12 @@ nav.views{height:40px;width:100%}
 <div class="seg" role="group" aria-label="AWS examples" id="awsamp" style="margin-bottom:8px"></div>
 <textarea class="cfa" id="awrule" rows="10" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="AWS WAF rule JSON"></textarea>
 <p class="foot">Paste one Statement or a full rule {Name, Priority, Statement, Action}. Supported: ByteMatch, RegexMatch, RegexPatternSetReference (patterns inline), SizeConstraint, IPSetReference (CIDRs inline as Addresses), And, Or, Not. GeoMatch, SQLi, XSS, rate-based and managed rule groups are not emulated. Body inspection is limited to the first 8 KB (the Application Load Balancer default). The emulator runs here only.</p>
+</section>
+<section class="pnl" data-m="azure" hidden>
+<div class="pth"><h2>Azure WAF custom rule JSON</h2><span class="grow" style="flex:1"></span><button class="btn shr" data-sh="cloudflare">Share link</button><span class="k shs" role="status" style="margin:0"></span></div>
+<div class="seg" role="group" aria-label="Azure examples" id="azsamp" style="margin-bottom:8px"></div>
+<textarea class="cfa" id="azrule" rows="10" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Azure WAF custom rule JSON"></textarea>
+<p class="foot">Paste one custom rule as exported from ARM or the portal, a list of rules, or a policy with customRules (Application Gateway matchVariables and Front Door matchVariable are both read). Rules run in priority order; Allow, Block and Redirect stop evaluation, Log continues. Conditions are ANDed, matchValues are ORed. GeoMatch and rate limit rules are not emulated. The emulator runs here only.</p>
 </section>
 <section class="pnl" data-m="cf">
 <div class="pth"><h2>Rule expression</h2><span class="grow" style="flex:1"></span><button class="btn shr" data-sh="cloudflare">Share link</button><span class="k shs" role="status" style="margin:0"></span><button class="btn" id="cfex">Reset to example</button></div>
@@ -2505,7 +2511,7 @@ function kDown(e){const view=(location.hash||'#workbench').slice(1).split('?')[0
  if(e.key==='Escape'&&$('#kbd').open){kClose();return}
  if(inField(e.target)||e.ctrlKey||e.metaKey||e.altKey)return;
  if(e.key==='?'){e.preventDefault();kOpen();return}
- if(e.key==='/'){e.preventDefault();const id=view==='learn'?'#lpat':view==='policy'?'#doc':view==='cloudflare'?(CF.mode==='aws'?'#awrule':'#cfrule'):'#wpat';const el=$(id);if(el)el.focus();return}
+ if(e.key==='/'){e.preventDefault();const id=view==='learn'?'#lpat':view==='policy'?'#doc':view==='cloudflare'?(CF.mode==='aws'?'#awrule':CF.mode==='azure'?'#azrule':'#cfrule'):'#wpat';const el=$(id);if(el)el.focus();return}
  if(view==='learn'&&D.tr&&(e.key==='ArrowRight'||e.key==='ArrowLeft')&&!e.target.closest('#debugger,input[type=range]')){e.preventDefault();dStop();dTo(D.i+(e.key==='ArrowRight'?1:-1));return}
  if(view==='learn'&&D.tr&&(e.key===' '||e.key==='Spacebar')&&!e.target.closest('button,a,[role=button]')){e.preventDefault();dPlay()}}
 
@@ -2914,9 +2920,9 @@ const AWNO={GeoMatchStatement:'is not emulated (needs a country lookup the page 
 const AWBODY=8192,AWPOS=['EXACTLY','STARTS_WITH','ENDS_WITH','CONTAINS','CONTAINS_WORD'],AWCMP=['EQ','NE','LE','LT','GE','GT'];
 function awJson(src){try{return{v:JSON.parse(src)}}catch(e){const m=/position (\d+)/.exec(e.message);return{err:{msg:'Invalid JSON: '+e.message.replace(/ in JSON at position.*/,''),pos:m?+m[1]:/end of|Unterminated/i.test(e.message)?src.length:0}}}}
 const awRxC=new Map();
-function awRx(s,W){const key=s;if(awRxC.has(key))return awRxC.get(key);let re;
- const bad=(productCheck(s).find(p=>p.product==='AWS WAF regex set')||{issues:[]}).issues;
- const no=bad.filter(i=>i.level==='no');if(no.length)throw{msg:'AWS WAF would reject this regular expression: '+no.map(i=>i.msg).join('; '),pos:-1};
+function awRx(s,W,prod,lab){prod=prod||'AWS WAF regex set';lab=lab||'AWS WAF';const key=prod+'\0'+s;if(awRxC.has(key))return awRxC.get(key);let re;
+ const bad=(productCheck(s).find(p=>p.product===prod)||{issues:[]}).issues;
+ const no=bad.filter(i=>i.level==='no');if(no.length)throw{msg:lab+' would reject this regular expression: '+no.map(i=>i.msg).join('; '),pos:-1};
  bad.filter(i=>i.level!=='no').forEach(i=>W(i.msg));
  let fl='';const m=/^\(\?([imsx]+)\)/.exec(s);let body=s;if(m){body=s.slice(m[0].length);fl=[...m[1]].filter(c=>'ims'.includes(c)).join('');if(m[1].includes('x'))W('The x flag is not emulated')}
  try{re=new RegExp(body,fl)}catch(e){throw{msg:'The regular expression does not compile here: '+e.message,pos:-1}}
@@ -3007,13 +3013,89 @@ function awEval(src,q){const warn=[],tr=[],W=m=>{if(!warn.some(x=>x.msg===m))war
   default:E('Unknown statement type "'+t+'". Supported: ByteMatchStatement, RegexMatchStatement, RegexPatternSetReferenceStatement, SizeConstraintStatement, IPSetReferenceStatement, AndStatement, OrStatement, NotStatement',path)}};
  const out={warn,trace:tr,act};try{out.v=st(root,0,'Statement')}catch(e){if(e&&e.msg!==undefined)out.err=e;else throw e}
  return out}
+/* ---------- Azure WAF custom rules (Application Gateway v2 and Front Door) ---------- */
+const AZOPS=['IPMatch','Equal','Any','Contains','LessThan','GreaterThan','LessThanOrEqual','GreaterThanOrEqual','BeginsWith','EndsWith','Regex','GeoMatch'];
+const AZT={lowercase:['Lowercase',AWT.LOWERCASE],uppercase:['Uppercase',AWT.UPPERCASE],trim:['Trim',AWT.TRIM],urldecode:['UrlDecode',AWT.URL_DECODE],
+ urlencode:['UrlEncode',s=>encodeURIComponent(s).replace(/[!'()*~]/g,c=>'%'+c.charCodeAt(0).toString(16).toUpperCase()).replace(/%20/g,'+')],
+ removenulls:['RemoveNulls',AWT.REMOVE_NULLS],htmlentitydecode:['HtmlEntityDecode',AWT.HTML_ENTITY_DECODE]};
+function azEval(src,q){const warn=[],tr=[],W=m=>{if(!warn.some(x=>x.msg===m))warn.push({k:'warn',msg:m})},I=m=>{if(!warn.some(x=>x.msg===m))warn.push({k:'info',msg:m})};
+ const J=awJson(src);if(J.err)return{err:J.err,warn};const root=J.v,E=(msg,path)=>{throw{msg:(path?path+': ':'')+msg,pos:-1}};
+ const cr=o=>o&&(Array.isArray(o)?o:Array.isArray(o.rules)?o.rules:null);let rules=null;
+ if(Array.isArray(root))rules=root;else if(root&&typeof root==='object')rules='matchConditions'in root?[root]:cr(root.customRules)||(root.properties&&cr(root.properties.customRules));
+ if(!rules||!rules.length)return{err:{msg:'Expected a custom rule {name, priority, ruleType, action, matchConditions}, a list of rules, or a policy with customRules',pos:0},warn};
+ const R=cfReq(q),enc=new TextEncoder(),body=q.body||'',qs=R.f['http.request.uri.query'],tl=(x,d,note)=>{const e={d,x,v:null,note:note||''};tr.push(e);return e},shown=v=>cfFmt(String(v));
+ const pairs=s=>s.split(/[&;]/).filter(Boolean).map(kv=>{const j=kv.indexOf('=');return j<0?[kv,'']:[kv.slice(0,j),kv.slice(j+1)]});
+ const byName=(prs,sel,lab)=>prs.filter(([k])=>!sel||k.toLowerCase()===sel.toLowerCase()).map(([k,v])=>({k:lab+' '+k,v}));
+ const cookies=pairs((R.H.cookie||[]).join(';').replace(/;\s*/g,';'));
+ const els=(name,sel,p)=>{switch(String(name).toLowerCase()){
+  case'remoteaddr':case'socketaddr':return[{k:name,v:R.ipraw}];
+  case'requestmethod':return[{k:'method',v:R.f['http.request.method']}];
+  case'querystring':return qs?[{k:'query string',v:qs}]:[];
+  case'requesturi':return[{k:'request URI',v:R.f['http.request.uri']}];
+  case'requestbody':return body?[{k:'body',v:body}]:[];
+  case'postargs':{if(!/application\/x-www-form-urlencoded|multipart\/form-data/i.test((R.H['content-type']||[]).join(',')))return[];return byName(pairs(body),sel,'arg')}
+  case'requestheaders':case'requestheader':{const o=[];for(const k in R.H)if(!sel||k===sel.trim().toLowerCase())for(const v of R.H[k])o.push({k:'header '+k,v});return o}
+  case'requestcookies':case'cookies':return byName(cookies,sel,'cookie');
+  default:E('Unknown match variable "'+name+'". Supported: RemoteAddr, SocketAddr, RequestMethod, QueryString, PostArgs, RequestUri, RequestHeaders, RequestBody, RequestCookies',p)}};
+ const cond=(c,d,p)=>{if(!c||typeof c!=='object')E('a match condition must be an object',p);
+  const mv=Array.isArray(c.matchVariables)?c.matchVariables:c.matchVariable?[{variableName:c.matchVariable,selector:c.selector}]:null;
+  if(!mv||!mv.length)E('matchVariables is required (a list of {variableName, selector})',p);
+  const op=AZOPS.find(o=>o.toLowerCase()===String(c.operator).toLowerCase());if(!op)E('operator must be one of '+AZOPS.join(', '),p);
+  let vals=c.matchValues!==undefined?c.matchValues:c.matchValue;if(typeof vals==='string')vals=[vals];if(vals==null)vals=[];
+  if(!Array.isArray(vals)||vals.some(x=>typeof x!=='string'))E('matchValues must be a list of strings',p);
+  if(op!=='Any'&&!vals.length)E('matchValues is required for '+op,p);
+  const neg=!!(c.negationCondition??c.negationConditon??c.negateCondition);if('negationConditon'in c)I('"negationConditon" is the spelling the Application Gateway ARM schema documents; "negationCondition" is accepted too.');
+  const T=(c.transforms||[]).map(t=>{const z=AZT[String(t).toLowerCase()];if(!z)E('Unknown transform "'+t+'". Supported: Lowercase, Uppercase, Trim, UrlDecode, UrlEncode, RemoveNulls, HtmlEntityDecode',p+'.transforms');return z});
+  if(T.some(z=>z[0]==='HtmlEntityDecode'))I('HtmlEntityDecode is documented for Application Gateway only; Front Door lists Uppercase, Lowercase, Trim, RemoveNulls, UrlDecode, UrlEncode.');
+  let test;
+  if(op==='IPMatch'){if(!mv.every(m=>/^(remoteaddr|socketaddr)$/i.test(m.variableName)))E('IPMatch is only valid with RemoteAddr or SocketAddr',p);
+   const L=vals.map(a=>{const r=cfIp(a.trim());if(!r)E('"'+a+'" is not a valid IP address or CIDR',p);if(r.v===6)W(p+': Application Gateway IPMatch supports only IPv4');return r});
+   test=v=>{const a=cfIp(String(v).trim());return!!a&&L.some(r=>cfInIp(r,a))}}
+  else if(op==='Any')test=()=>true;
+  else if(op==='GeoMatch'){W(p+': GeoMatch is not emulated here (needs a country lookup); the condition is treated as not matching before negation');test=()=>false}
+  else if(op==='Regex'){const rx=vals.map(x=>awRx(x,m=>W(p+': '+m),'Azure Front Door WAF','Azure Front Door WAF'));I('Regex: checked against the Azure Front Door WAF engine notes (PCRE-like subset). The Application Gateway engine is not named in its docs, so the same checks are applied there as an assumption.');
+   test=v=>rx.some(re=>{if(re.unsafe&&v.length>18)throw{msg:'Not run: this pattern has nested repetition that could freeze the page in JavaScript',pos:-1};re.lastIndex=0;return re.test(v)})}
+  else if(['LessThan','GreaterThan','LessThanOrEqual','GreaterThanOrEqual'].includes(op)){const N=vals.map(x=>{if(!/^\d+$/.test(x.trim()))E('"'+x+'" must be a whole number for '+op,p);return+x});
+   const f={LessThan:(a,b)=>a<b,GreaterThan:(a,b)=>a>b,LessThanOrEqual:(a,b)=>a<=b,GreaterThanOrEqual:(a,b)=>a>=b}[op];I('Size operators compare the length of the value in bytes (as the Front Door docs describe a size constraint); Application Gateway numeric behaviour is approximated the same way.');
+   test=v=>N.some(n=>f(enc.encode(v).length,n))}
+  else{const f={Equal:(v,x)=>v===x,Contains:(v,x)=>v.includes(x),BeginsWith:(v,x)=>v.startsWith(x),EndsWith:(v,x)=>v.endsWith(x)}[op];test=v=>vals.some(x=>f(v,x));if(op!=='Any')I('Equal, Contains, BeginsWith and EndsWith are case-sensitive here; add a Lowercase transform to ignore case.')}
+  const e=tl('Condition '+mv.map(m=>m.variableName+(m.selector||c.selector?'['+(m.selector||c.selector)+']':'')).join(' | ')+' '+(neg?'NOT ':'')+op+(op==='Any'?'':' '+vals.map(shown).join(' | ')),d);
+  let any=false,n=0;
+  for(const m of mv)for(const el of els(m.variableName,m.selector??c.selector,p)){if(n++>=25)break;let v=el.v;tl(el.k+' = '+shown(v),d+1);
+   for(const[nm,fn]of T){const nv=fn(v);tl(nm+' gives '+shown(nv),d+2).note=nv===v?'unchanged':'';v=nv}
+   const r=test(v),row=tl('test '+op+' on '+shown(v),d+1);row.v=r;if(r)any=true}
+  if(!n)e.note='the sample request has no such component; the test is false'+(neg?', negated to true':'');else if(neg)e.note='negated: the test was '+any;
+  return e.v=neg?!any:any};
+ const out={warn,trace:tr,act:''};
+ try{const rs=rules.map((r,i)=>{if(!r||typeof r!=='object')E('a rule must be an object','customRules['+i+']');
+   if(!Number.isInteger(r.priority))E('priority is required and must be a whole number','customRules['+i+']');
+   if(r.ruleType&&String(r.ruleType)!=='MatchRule'){if(/rate/i.test(r.ruleType))E('RateLimitRule is not emulated (needs request history)','customRules['+i+']');E('ruleType must be MatchRule','customRules['+i+']')}
+   if(!Array.isArray(r.matchConditions)||!r.matchConditions.length)E('matchConditions must be a non-empty list','customRules['+i+']');return{r,i}}).sort((a,b)=>a.r.priority-b.r.priority||a.i-b.i);
+  if(rs.length>100)W('Application Gateway allows up to 100 custom rules per policy');
+  rs.forEach((x,i)=>{if(x.r.priority<1||x.r.priority>100)W('Application Gateway priorities must be 1 to 100 (rule "'+(x.r.name||x.i)+'" has '+x.r.priority+')');if(i&&rs[i-1].r.priority===x.r.priority)W('Priority '+x.r.priority+' is used twice; Azure requires unique priorities')});
+  const logs=[];let fired=null;
+  for(const{r,i}of rs){const nm=r.name||'rule '+(i+1),p='customRules['+i+']';
+   if(fired){tl('Rule "'+nm+'" priority '+r.priority,0,'not evaluated: the rule "'+(fired.r.name||'') +'" already decided the request');continue}
+   if(r.state&&String(r.state).toLowerCase()==='disabled'){tl('Rule "'+nm+'" priority '+r.priority,0,'disabled, skipped');continue}
+   const act=r.action||'';if(!['Allow','Block','Log','Redirect','AnomalyScoring'].includes(act))W(p+': action "'+act+'" is not one of Allow, Block, Log, Redirect');
+   const e=tl('Rule "'+nm+'" priority '+r.priority+' action '+act,0),ok=r.matchConditions.every(function(){return true})&&r.matchConditions.map((c,j)=>cond(c,1,p+'.matchConditions['+j+']')).every(Boolean);
+   e.v=ok;e.note=ok?(act==='Log'?'logged; evaluation continues':'all conditions true; evaluation stops'):'a condition was false';
+   if(ok){if(act==='Log')logs.push(nm);else fired={r,i}}}
+  const lg=logs.length?' Logged by: '+logs.join(', ')+'.':'';
+  if(fired){out.v=true;out.act=fired.r.action;out.sum='Rule "'+(fired.r.name||'rule '+(fired.i+1))+'" (priority '+fired.r.priority+') matches first, so the '+fired.r.action+' action applies and evaluation stops.'+lg}
+  else{out.v=logs.length>0;out.sum=logs.length?'Only Log rules matched ('+logs.join(', ')+'); the request continues to the managed rules.':'No custom rule matches; the request moves on to the managed rule set.'}}
+ catch(e){if(e&&e.msg!==undefined)out.err=e;else throw e}
+ return out}
+const AZEX={enc:['Encoded script in query','{"name":"BlockScriptQuery","priority":10,"ruleType":"MatchRule","action":"Block","matchConditions":[{"matchVariables":[{"variableName":"QueryString"}],"operator":"Contains","negationConditon":false,"matchValues":["<script"],"transforms":["UrlDecode","Lowercase"]}]}'],
+ ua:['Scanner user agent, not internal','{"customRules":[{"name":"AllowOffice","priority":5,"ruleType":"MatchRule","action":"Allow","matchConditions":[{"matchVariables":[{"variableName":"RemoteAddr"}],"operator":"IPMatch","matchValues":["10.0.0.0/8"]}]},{"name":"BlockScanners","priority":20,"ruleType":"MatchRule","action":"Block","matchConditions":[{"matchVariables":[{"variableName":"RequestHeaders","selector":"User-Agent"}],"operator":"Regex","matchValues":["sqlmap|nikto"],"transforms":["Lowercase"]}]}]}'],
+ fd:['Front Door style: block PUT','{"name":"BlockPUT","priority":2,"ruleType":"MatchRule","matchConditions":[{"matchVariable":"RequestMethod","operator":"Equal","negateCondition":false,"matchValue":["PUT"]}],"action":"Block"}']};
 /* ---------- Cloudflare rules view ---------- */
 const CFKEY='dlp-lab-cf-v1';
 const AWEX={sqlmap:['Scanner user-agent, not internal','{"Name":"block-scanner","Priority":1,"Statement":{"AndStatement":{"Statements":[{"RegexMatchStatement":{"RegexString":"sqlmap|nikto","FieldToMatch":{"SingleHeader":{"Name":"user-agent"}},"TextTransformations":[{"Priority":0,"Type":"LOWERCASE"}]}},{"NotStatement":{"Statement":{"IPSetReferenceStatement":{"Addresses":["10.0.0.0/8"]}}}}]}},"Action":{"Block":{}}}'],
  trav:['Path traversal in query','{"ByteMatchStatement":{"SearchString":"../","FieldToMatch":{"QueryString":{}},"PositionalConstraint":"CONTAINS","TextTransformations":[{"Priority":0,"Type":"URL_DECODE"},{"Priority":1,"Type":"LOWERCASE"}]}}'],
  size:['Large body','{"SizeConstraintStatement":{"FieldToMatch":{"Body":{"OversizeHandling":"CONTINUE"}},"ComparisonOperator":"GT","Size":20,"TextTransformations":[{"Priority":0,"Type":"NONE"}]}}']};
-const awPretty=s=>JSON.stringify(JSON.parse(s),null,2),AWDEF=awPretty(AWEX.sqlmap[1]);
-const CFDEF=()=>({rule:'(http.request.uri.path contains "/admin" and not ip.src in {10.0.0.0/8}) or http.user_agent matches "(?i)sqlmap"',method:'GET',url:'https://www.example.com/admin/login?id=1',hdr:'User-Agent: sqlmap/1.7.2\nAccept: */*',ip:'203.0.113.9',body:'',mode:'cf',aws:AWDEF});
+const awPretty=s=>JSON.stringify(JSON.parse(s),null,2),AWDEF=awPretty(AWEX.sqlmap[1]),AZDEF=awPretty(AZEX.enc[1]);
+const CFDEF=()=>({rule:'(http.request.uri.path contains "/admin" and not ip.src in {10.0.0.0/8}) or http.user_agent matches "(?i)sqlmap"',method:'GET',url:'https://www.example.com/admin/login?id=1',hdr:'User-Agent: sqlmap/1.7.2\nAccept: */*',ip:'203.0.113.9',body:'',mode:'cf',aws:AWDEF,azure:AZDEF});
 const CFS={scanner:{n:'Scanner on /admin',method:'GET',url:'https://www.example.com/admin/login?id=1',hdr:'User-Agent: sqlmap/1.7.2\nAccept: */*',ip:'203.0.113.9',body:''},
  browser:{n:'Normal visitor',method:'GET',url:'https://www.example.com/products?page=2&sort=price',hdr:'User-Agent: Mozilla/5.0 (X11; Linux x86_64) Firefox/126.0\nAccept: text/html\nReferer: https://www.example.com/\nCookie: session=abc123',ip:'198.51.100.7',body:''},
  internal:{n:'Internal admin',method:'GET',url:'https://www.example.com/admin/',hdr:'User-Agent: curl/8.4.0',ip:'10.1.2.3',body:''},
@@ -3021,10 +3103,10 @@ const CFS={scanner:{n:'Scanner on /admin',method:'GET',url:'https://www.example.
  traversal:{n:'Path traversal',method:'GET',url:'http://www.example.com/download?file=..%2F..%2Fetc%2Fpasswd',hdr:'User-Agent: python-requests/2.31',ip:'192.0.2.44',body:''}};
 let CF=CFDEF(),cfT;
 const cfSave=()=>{if(noSave)return;try{localStorage.setItem(CFKEY,JSON.stringify(CF))}catch(e){}};
-const CFIDS={rule:'#cfrule',aws:'#awrule',method:'#cfmeth',url:'#cfurl',hdr:'#cfhdr',ip:'#cfip',body:'#cfbody'};
+const CFIDS={rule:'#cfrule',aws:'#awrule',azure:'#azrule',method:'#cfmeth',url:'#cfurl',hdr:'#cfhdr',ip:'#cfip',body:'#cfbody'};
 let cfHeld=false;
 function cfRun(){clearTimeout(cfT);if(cfHeld){$('#cfvh').textContent='NOT RUN';$('#cfvh').className='vh';$('#cfdot').className='dot';$('#cfvs').textContent='Shared rules run when you press Run.';$('#cfrun').hidden=false;$('#cfcaret').hidden=true;$('#cftr').innerHTML='';$('#cfwarn').innerHTML='';return}
- $('#cfrun').hidden=true;const aw=CF.mode==='aws',T=aw?CF.aws:CF.rule,r=aw?awEval(T,CF):cfEval(T,CF),vh=$('#cfvh'),dot=$('#cfdot');let s='',sm=r.err?'':aw?(r.v?'The statement matches this request'+(r.act?', so the '+r.act+' action would apply.':'.'):'The statement does not match this request, so the rule would not run.'):r.v?'The rule expression is true for this request, so its action would run.':'The rule expression is false for this request, so it would not run.';
+ $('#cfrun').hidden=true;const aw=CF.mode==='aws',az=CF.mode==='azure',T=aw?CF.aws:az?CF.azure:CF.rule,r=aw?awEval(T,CF):az?azEval(T,CF):cfEval(T,CF),vh=$('#cfvh'),dot=$('#cfdot');let s='',sm=r.err?'':r.sum?r.sum:aw?(r.v?'The statement matches this request'+(r.act?', so the '+r.act+' action would apply.':'.'):'The statement does not match this request, so the rule would not run.'):r.v?'The rule expression is true for this request, so its action would run.':'The rule expression is false for this request, so it would not run.';
  const w=r.warn.filter(x=>x.k==='warn'),inf=r.warn.filter(x=>x.k!=='warn');
  vh.textContent=r.err?'ERROR':r.v?'MATCH':'NO MATCH';vh.className='vh '+(r.err||r.v?'hit':'good');dot.className='dot '+(r.err||r.v?'hit':'good');
  if(r.err&&r.err.pos<0)sm='Error: '+r.err.msg;
@@ -3049,12 +3131,14 @@ function startCF(d){if(d&&typeof d==='object'){const f=CFDEF();for(const k in f)
  try{const o=JSON.parse(localStorage.getItem(CFKEY)||'null');if(o&&typeof o==='object'){const f=CFDEF();for(const k in f)if(typeof o[k]===typeof f[k])CF[k]=o[k]}}catch(e){}
  $('#cfsamp').innerHTML=Object.keys(CFS).map(k=>'<button data-cs="'+k+'">'+CFS[k].n+'</button>').join('');
  cfFill();for(const k in CFIDS)$(CFIDS[k]).addEventListener('input',e=>{CF[k]=e.target.value;cfSave();clearTimeout(cfT);cfT=setTimeout(cfRun,120)});
- $('#cfsamp').addEventListener('click',e=>{const b=e.target.closest('[data-cs]');if(!b)return;const s=CFS[b.dataset.cs];for(const k in CFIDS)if(k!=='rule'&&k!=='aws')CF[k]=s[k];cfFill();cfSave();cfRun()});
+ $('#cfsamp').addEventListener('click',e=>{const b=e.target.closest('[data-cs]');if(!b)return;const s=CFS[b.dataset.cs];for(const k in CFIDS)if(k!=='rule'&&k!=='aws'&&k!=='azure')CF[k]=s[k];cfFill();cfSave();cfRun()});
  $('#cfrun').addEventListener('click',()=>{cfHeld=false;cfRun()});
  $('#cfex').addEventListener('click',()=>{cfHeld=false;CF.rule=CFDEF().rule;cfFill();cfSave();cfRun()});
  $('#awsamp').innerHTML=Object.keys(AWEX).map(k=>'<button data-ae="'+k+'">'+AWEX[k][0]+'</button>').join('');
+ $('#azsamp').innerHTML=Object.keys(AZEX).map(k=>'<button data-ze="'+k+'">'+AZEX[k][0]+'</button>').join('');
+ $('#azsamp').addEventListener('click',e=>{const b=e.target.closest('[data-ze]');if(!b)return;cfHeld=false;CF.azure=awPretty(AZEX[b.dataset.ze][1]);cfFill();cfSave();cfRun()});
  $('#awsamp').addEventListener('click',e=>{const b=e.target.closest('[data-ae]');if(!b)return;cfHeld=false;CF.aws=awPretty(AWEX[b.dataset.ae][1]);cfFill();cfSave();cfRun()});
- $('#cfmode').addEventListener('click',e=>{const b=e.target.closest('[data-cm]');if(!b)return;cfMode(b.dataset.cm);cfSave();location.hash=b.dataset.cm==='aws'?'#waf-aws':'#cloudflare';cfRun()});$('#cfsend').addEventListener('click',cfProbe);cfRun()}
+ $('#cfmode').addEventListener('click',e=>{const b=e.target.closest('[data-cm]');if(!b)return;cfMode(b.dataset.cm);cfSave();location.hash=b.dataset.cm==='aws'?'#waf-aws':b.dataset.cm==='azure'?'#waf-azure':'#cloudflare';cfRun()});$('#cfsend').addEventListener('click',cfProbe);cfRun()}
 
 /* ================= shareable links: state in the URL fragment, no server ================= */
 const SH_MAX=65536,SH_URL=88000;
@@ -3082,7 +3166,8 @@ const shCF=o=>{o=shO(o);const r={};
  if('hdr'in o)r.hdr=shLn(o.hdr,100);
  if('ip'in o)r.ip=shS(o.ip,64);
  if('body'in o)r.body=shS(o.body,20000);
- if('mode'in o)r.mode=shIn(o.mode,{cf:1,aws:1});
+ if('mode'in o)r.mode=shIn(o.mode,{cf:1,aws:1,azure:1});
+ if('azure'in o)r.azure=shS(o.azure,20000);
  if('aws'in o)r.aws=shS(o.aws,20000);
  return r};
 const shPol=o=>{o=shO(o);const r={s:{}},s=r.s;
@@ -3101,7 +3186,7 @@ const shPol=o=>{o=shO(o);const r={s:{}},s=r.s;
  return r};
 const SHV={workbench:{chk:shWB,get:()=>({src:WB.src,fl:WB.fl,val:WB.val,text:WB.text,yes:WB.yes,no:WB.no}),
   put:r=>{Object.assign(WB,WDEF(),r);wSync()}},
- cloudflare:{chk:shCF,get:()=>({rule:CF.rule,method:CF.method,url:CF.url,hdr:CF.hdr,ip:CF.ip,body:CF.body,mode:CF.mode,aws:CF.aws}),
+ cloudflare:{chk:shCF,get:()=>({rule:CF.rule,method:CF.method,url:CF.url,hdr:CF.hdr,ip:CF.ip,body:CF.body,mode:CF.mode,aws:CF.aws,azure:CF.azure}),
   put:r=>{Object.assign(CF,CFDEF(),r);cfHeld=true;cfFill();cfRun()}},
  policy:{chk:shPol,get:()=>({text:S.text,act:S.act,mask:S.mask,uniq:S.uniq,win:S.win,
    det:Object.fromEntries(DET.filter(x=>S.det[x.id].on).map(x=>{const c=S.det[x.id];return[x.id,{min:c.min,kw:c.kw,words:c.words,allow:c.allow||''}]})),
@@ -3139,7 +3224,7 @@ function shStart(){
 
 /* ================= views ================= */
 const VIEWS=['workbench','learn','policy','cloudflare'];
-function route(){let h=(location.hash||'').slice(1).split('/')[0];if(h==='waf-aws'){h='cloudflare';if(CF.mode!=='aws'){cfMode('aws');cfRun()}}else if(h==='cloudflare'&&!/\/s=/.test(location.hash)&&CF.mode!=='cf'){cfMode('cf');cfRun()}const v=VIEWS.includes(h)?h:h==='debugger'?'learn':'workbench';
+function route(){let h=(location.hash||'').slice(1).split('/')[0];if(h==='waf-aws'||h==='waf-azure'){const m=h==='waf-aws'?'aws':'azure';h='cloudflare';if(CF.mode!==m){cfMode(m);cfRun()}}else if(h==='cloudflare'&&!/\/s=/.test(location.hash)&&CF.mode!=='cf'){cfMode('cf');cfRun()}const v=VIEWS.includes(h)?h:h==='debugger'?'learn':'workbench';
  $$('[data-view]').forEach(x=>x.hidden=x.id!=='v-'+v);
  VIEWS.forEach(n=>{const a=$('#nv-'+n);if(n===v)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
  if(v==='policy'){size();draw()}if(v==='workbench'){wSize();wpf.fit()}if(v==='learn'){lpf.fit();dpf.fit()}}

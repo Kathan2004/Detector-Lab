@@ -469,6 +469,64 @@ await test('aws waf: share link round-trips the AWS mode', async p => {
   try { expect(await r.isVisible('#cfrule') && await r.isHidden('#awrule'), 'Cloudflare stays the default'); } finally { await r.context().close(); }
 });
 
+// ---- Azure WAF mode ----
+const azSet = async (p, rule, req) => {
+  await p.goto(BASE + '#waf-azure'); await p.waitForTimeout(400);
+  if (req) { for (const [id, v] of Object.entries(req)) await p.fill(id, v); }
+  await p.fill('#azrule', typeof rule === 'string' ? rule : JSON.stringify(rule)); await p.waitForTimeout(400);
+};
+const azRule = (o = {}) => ({ name: 'r', priority: 1, ruleType: 'MatchRule', action: 'Block', matchConditions: [{ matchVariables: [{ variableName: 'QueryString' }], operator: 'Contains', negationConditon: false, matchValues: ['<script'], transforms: ['UrlDecode', 'Lowercase'] }], ...o });
+await test('azure waf: Contains with UrlDecode and Lowercase matches an encoded mixed-case payload, not a benign one', async p => {
+  await azSet(p, azRule(), { '#cfurl': 'https://www.example.com/s?q=%3CScRiPt%3Ealert(1)' });
+  expect(await p.innerText('#cfvh') === 'MATCH' && /Block/.test(await p.innerText('#cfvs')), 'attack should match: ' + await p.innerText('#cfvs'));
+  expect((await p.innerText('#cftr')).includes('UrlDecode gives'), 'trace should list the transforms');
+  await p.fill('#cfurl', 'https://www.example.com/s?q=shoes'); await p.waitForTimeout(400);
+  expect(await p.innerText('#cfvh') === 'NO MATCH', 'benign should not match');
+});
+await test('azure waf: RequestHeaders selector User-Agent with Regex', async p => {
+  await azSet(p, azRule({ matchConditions: [{ matchVariables: [{ variableName: 'RequestHeaders', selector: 'user-agent' }], operator: 'Regex', matchValues: ['sqlmap/\\d'] }] }), { '#cfhdr': 'User-Agent: sqlmap/1.7.2' });
+  expect(await p.innerText('#cfvh') === 'MATCH', 'ua should match: ' + await p.innerText('#cfvs'));
+  await p.fill('#cfhdr', 'User-Agent: Mozilla/5.0'); await p.waitForTimeout(400);
+  expect(await p.innerText('#cfvh') === 'NO MATCH', 'browser ua should not match');
+});
+await test('azure waf: negation on IPMatch', async p => {
+  await azSet(p, azRule({ matchConditions: [{ matchVariables: [{ variableName: 'RemoteAddr' }], operator: 'IPMatch', negationCondition: true, matchValues: ['10.0.0.0/8'] }] }), { '#cfip': '10.1.2.3' });
+  expect(await p.innerText('#cfvh') === 'NO MATCH', 'internal ip is in the range, negated is false');
+  await p.fill('#cfip', '203.0.113.9'); await p.waitForTimeout(400);
+  expect(await p.innerText('#cfvh') === 'MATCH', 'outside ip should match the negation');
+});
+await test('azure waf: in a policy the lower priority number wins; Log does not stop evaluation', async p => {
+  const any = { matchVariables: [{ variableName: 'RequestMethod' }], operator: 'Any' };
+  await azSet(p, { customRules: [azRule({ name: 'late', priority: 50, action: 'Block', matchConditions: [any] }), azRule({ name: 'early', priority: 5, action: 'Allow', matchConditions: [any] })] });
+  expect(await p.innerText('#cfvh') === 'MATCH' && /"early"/.test(await p.innerText('#cfvs')) && /Allow/.test(await p.innerText('#cfvs')), 'early should win: ' + await p.innerText('#cfvs'));
+  await p.fill('#azrule', JSON.stringify({ customRules: [azRule({ name: 'lg', priority: 1, action: 'Log', matchConditions: [any] }), azRule({ name: 'blk', priority: 2, action: 'Block', matchConditions: [any] })] })); await p.waitForTimeout(400);
+  expect(/"blk"/.test(await p.innerText('#cfvs')) && /Logged by: lg/.test(await p.innerText('#cfvs')), 'log then block: ' + await p.innerText('#cfvs'));
+});
+await test('azure waf: Any operator needs the component to exist', async p => {
+  await azSet(p, azRule({ matchConditions: [{ matchVariables: [{ variableName: 'RequestHeaders', selector: 'X-Debug' }], operator: 'Any' }] }), { '#cfhdr': 'User-Agent: a' });
+  expect(await p.innerText('#cfvh') === 'NO MATCH', 'header absent');
+  await p.fill('#cfhdr', 'User-Agent: a\nx-debug: 1'); await p.waitForTimeout(400);
+  expect(await p.innerText('#cfvh') === 'MATCH', 'header present');
+});
+await test('azure waf: invalid JSON shows a position; unknown operator is explained', async p => {
+  await azSet(p, '{"name": ');
+  expect(await p.innerText('#cfvh') === 'ERROR' && /Error at position \d+: Invalid JSON/.test(await p.innerText('#cfvs')), 'json position: ' + await p.innerText('#cfvs'));
+  await p.fill('#azrule', JSON.stringify(azRule({ matchConditions: [{ matchVariables: [{ variableName: 'QueryString' }], operator: 'Foo', matchValues: ['x'] }] }))); await p.waitForTimeout(400);
+  expect(/operator must be one of/.test(await p.innerText('#cfvs')), 'operator: ' + await p.innerText('#cfvs'));
+});
+await test('azure waf: share link round-trips the Azure mode and holds until Run', async p => {
+  await azSet(p, azRule(), { '#cfurl': 'https://shared.example.org/s?q=%3Cscript%3E' });
+  const link = await shareLink(p, '[data-m=azure] .shr');
+  const q = await openShared(link);
+  try {
+    expect(await q.isVisible('#azrule') && (await q.inputValue('#azrule')).includes('matchConditions') && await q.inputValue('#cfurl') === 'https://shared.example.org/s?q=%3Cscript%3E', 'Azure state not restored');
+    expect(await q.textContent('#cfvh') === 'NOT RUN', 'shared rule should wait for Run');
+    await q.click('#cfrun'); await q.waitForTimeout(300);
+    expect(await q.textContent('#cfvh') === 'MATCH', 'shared Azure rule did not evaluate');
+    expect(await q.isHidden('#awrule') && await q.isHidden('#cfrule'), 'other editors should be hidden');
+  } finally { await q.context().close(); }
+});
+
 await test('share link round-trips the policy simulator with a temporary custom detector and the Zscaler and Purview panels', async p => {
   await p.goto(BASE + '#policy'); await p.waitForTimeout(800);
   await add(p, 'b:card', 'n');

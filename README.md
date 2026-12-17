@@ -61,6 +61,8 @@ Paste a Cloudflare WAF custom rule expression and a sample request to see whethe
 
 Switch to AWS WAF (`#waf-aws`) to paste an AWS WAF rule or statement JSON and test it against the same sample request: statements, field to match and text transformations are traced step by step (GeoMatch, SQLi, XSS, rate-based and managed groups are not emulated).
 
+Switch to Azure WAF (`#waf-azure`) to paste an Application Gateway or Front Door custom rule (or a policy with `customRules`): rules are evaluated in priority order with the first Allow, Block or Redirect deciding, conditions ANDed, matchValues ORed, and each transform shown step by step. GeoMatch and rate limit rules are not emulated.
+
 ### Policy simulator
 Paste text or **drop a file** and see what a full DLP rule would count, filter or block: 11 built-in detectors (cards, Aadhaar, PAN, GSTIN, IFSC, Indian mobile, email, SSN, cloud keys, JWTs, private keys), thresholds, keyword proximity, unique counting, allowed internal domains, your own detector, redacted copy, CSV export and a neutral policy JSON you can map to your DLP product. It can also emulate Zscaler ZIA custom dictionaries (patterns and phrases, count all or unique, proximity) and engine expressions such as `(D1.S > 2) AND NOT (D2.S > 0)`. A Microsoft Purview panel emulates a custom sensitive information type (confidence levels, proximity, supporting elements) and copies the rule package XML.
 
