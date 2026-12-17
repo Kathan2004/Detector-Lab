@@ -10,3 +10,13 @@
 
 # Security headers are generated at build time into dist/_headers,
 # because the CSP pins the page's inline scripts by SHA-256.
+
+[functions]
+  directory = "netlify/functions"
+
+# The page CSP lives in dist/_headers; the function answers JSON only, so give it its own headers.
+[[headers]]
+  for = "/.netlify/functions/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'none'"
+    Cache-Control = "no-store"

@@ -103,6 +103,28 @@ flowchart LR
 
 Full threat model: [docs/architecture.md](docs/architecture.md).
 
+## Live checks (CLI)
+
+A browser page cannot read another site's response, so real checks run from a small Node 22 script with no dependencies. It sends a request from your machine and asks your own Cloudflare zone or Zscaler tenant what happened. Use synthetic test values only.
+
+Setup, pick one or both:
+
+```bash
+export CF_API_TOKEN=...        # Cloudflare: Zone Analytics Read + Zone WAF Read (optional; without it you get the HTTP verdict only)
+export ZWA_BASE_URL=https://api.us1.zsworkflow.net ZWA_KEY_ID=... ZWA_KEY_SECRET=...   # Zscaler Workflow Automation API key
+```
+
+```bash
+node cli/live-check.mjs cf 'https://your-site.example/?q=test' -H 'X-Test: 1'
+node cli/live-check.mjs zia -d 'synthetic card 4111 1111 1111 1111'
+node cli/live-check.mjs zia --find <runId> --since 60
+```
+
+Honest limits:
+- The traffic leaves your machine, so it passes through whatever proxy or agent you run. Zscaler Client Connector tunnel mode needs nothing; a proxy needs `HTTPS_PROXY` plus `NODE_USE_ENV_PROXY=1`.
+- Cloudflare firewall events exist only when a rule matched. "No event" means allowed, or the token cannot read events.
+- ZWA can take minutes to index an incident. A matching Zscaler test creates a real incident; `zia --close <id>` resolves it as a false positive after asking.
+
 ## Run it locally
 
 No build step is needed to use it: open `src/index.html` in a browser.
