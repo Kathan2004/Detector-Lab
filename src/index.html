@@ -984,6 +984,7 @@ nav.views{height:40px;width:100%}
 <div id="zdl"></div>
 <label class="dpat" style="margin-top:10px">Engine expression, using AND, OR, NOT, brackets and Dn.S with &gt; &gt;= = &lt; &lt;=<input type="text" class="mono" id="zex" spellcheck="false" autocomplete="off" placeholder="((D1.S > 2) AND (D2.S > 0)) OR (D3.S > 5)"></label>
 <p class="err" id="zerr" aria-live="polite"></p>
+<p class="err" id="znote" aria-live="polite"></p>
 <p class="vs" id="zver" aria-live="polite"></p>
 <p class="foot">The JSON is for reference; check it against your tenant's API docs before use. Nothing is sent anywhere.</p>
 </section>
@@ -992,6 +993,7 @@ nav.views{height:40px;width:100%}
 <div class="pth"><h2>Microsoft Purview sensitive information type</h2></div>
 <p class="k">Emulates a custom sensitive information type: one entity with a primary element (IdMatch), supporting keyword lists and regexes, patterns at High 85, Medium 75 or Low 65 confidence, and a policy condition on instance count and confidence. Per the docs, the proximity window is anchored on the primary match and extends patternsProximity characters to its left and right; this emulator counts a supporting match only when it lies wholly inside that window, and keywords are whole-word and not case sensitive. Each regex is checked against the Purview rules (Boost 5.1.3) and a rejected regex is not counted. Matches are highlighted in the second colour. Approximations: no Unicode normalisation, one entity only, occurrences are capped, and other built-in functions or validators are not emulated.</p>
 <div id="pvb"></div>
+<p class="err" id="pvnote" aria-live="polite"></p>
 <p class="vs" id="pvv" aria-live="polite"></p>
 <p class="foot">The XML is for reference; validate with the Purview SIT test tool before upload. The Luhn validator element is written as Validators/Validator type Luhn; confirm its exact syntax in your tenant. Nothing is sent anywhere.</p>
 </section>
@@ -1023,6 +1025,7 @@ nav.views{height:40px;width:100%}
 <section class="pnl"><div class="pth"><h2>WAF rules</h2><div class="seg" role="group" aria-label="WAF" id="cfmode"><button data-cm="cf" aria-pressed="true">Cloudflare</button><button data-cm="aws" aria-pressed="false">AWS WAF</button></div></div></section>
 <section class="pnl">
 <div class="status" style="margin-top:0"><span class="dot" id="cfdot"></span><div><h2 class="vh" id="cfvh" aria-live="polite">Testing</h2><p class="vs" id="cfvs"></p></div></div>
+<button class="btn" id="cfrun" hidden>Run</button>
 <pre class="out cfcaret" id="cfcaret" hidden></pre>
 <ul class="cfwl" id="cfwarn"></ul>
 </section>
@@ -1678,7 +1681,7 @@ async function copy(btn,text,label){try{await navigator.clipboard.writeText(text
 /* ---------- Zscaler ZIA style dictionaries and engine expressions ---------- */
 const ZKEY='dlp-detector-lab-zia-v1',ZANY='MATCH_ANY_CUSTOM_PHRASE_PATTERN_DICTIONARY',ZWITH='MATCH_CUSTOM_ANY_PATTERN_WITH_ANY_PHRASE';
 const zNew=n=>({name:'Dictionary '+n,mode:ZANY,prox:0,pats:[{re:n===1?'[A-Z]{5}\\d{4}[A-Z]':'',u:false}],phr:[{t:'',u:false}]});
-let ZS={dicts:[zNew(1)],expr:'D1.S > 0'},ZR={key:'',pr:[],matches:[]},zGen=0,zT;
+let ZS={dicts:[zNew(1)],expr:'D1.S > 0'},ZR={key:'',pr:[],matches:[]},zGen=0,zT,ZNOTE='';
 const ZRUN=new Runner(1500);
 const zKeyNow=()=>S.text+'\u0001'+JSON.stringify(ZS.dicts);
 const zSave=()=>{if(noSave)return;try{localStorage.setItem(ZKEY,JSON.stringify(ZS))}catch(e){}};
@@ -1688,18 +1691,26 @@ function zFrom(o){try{if(!o||!Array.isArray(o.dicts)||!o.dicts.length)return;
   pats:(Array.isArray(d.pats)?d.pats:[]).slice(0,50).map(p=>({re:String(p.re||''),u:!!p.u})),phr:(Array.isArray(d.phr)?d.phr:[]).slice(0,50).map(p=>({t:String(p.t||''),u:!!p.u}))}))}}catch(e){}}
 const zRej=src=>{const r=productCheck(src).find(p=>p.product==='Zscaler ZIA DLP');return r?r.issues.filter(i=>i.level==='no').map(i=>i.msg):[]};
 const zJson=d=>JSON.stringify({name:d.name,dictionaryType:'PATTERNS_AND_PHRASES',customPhraseMatchType:d.mode,
- patterns:d.pats.filter(p=>p.re).map(p=>({action:p.u?'PATTERN_COUNT_TYPE_UNIQUE':'PATTERN_COUNT_TYPE_ALL',pattern:p.re})),
- phrases:d.phr.filter(p=>p.t).map(p=>({action:p.u?'PHRASE_COUNT_TYPE_UNIQUE':'PHRASE_COUNT_TYPE_ALL',phrase:p.t})),proximity:d.prox},null,2);
+ patterns:d.pats.filter(p=>p.re.trim()).map(p=>({action:p.u?'PATTERN_COUNT_TYPE_UNIQUE':'PATTERN_COUNT_TYPE_ALL',pattern:p.re})),
+ phrases:d.phr.filter(p=>p.t.trim()).map(p=>({action:p.u?'PHRASE_COUNT_TYPE_UNIQUE':'PHRASE_COUNT_TYPE_ALL',phrase:p.t.trim()})),proximity:d.prox},null,2);
 /* Count one dictionary. pr[j] is the worker result of pattern j ({ms:[{s,e}]} or an error). Phrases are literal, case-insensitive. */
-function zCount(d,pr,T){const low=T.toLowerCase(),ph=[];
- for(const x of d.phr){const t=x.t.trim().toLowerCase();if(!t)continue;const occ=[];
-  for(let i=low.indexOf(t);i>=0&&occ.length<2000;i=low.indexOf(t,i+t.length))occ.push({s:i,e:i+t.length});ph.push({x,occ})}
+/* Length-preserving lower case: indexes found in the folded text are valid in the original ('İ' lower-cases to two characters, which would shift every offset after it). */
+let foldMemo=['',''];
+function fold(s){if(foldMemo[0]===s)return foldMemo[1];const l=s.toLowerCase();let r=l;
+ if(l.length!==s.length){r='';for(let i=0;i<s.length;i++){const c=s[i],x=c.toLowerCase();r+=x.length===1?x:c}}
+ if(s.length>64)foldMemo=[s,r];return r}
+function zCount(d,pr,T){const low=fold(T),ph=[];let cap=false;
+ for(const x of d.phr){const t=fold(x.t.trim());if(!t)continue;const occ=[];
+  for(let i=low.indexOf(t);i>=0&&occ.length<2000;i=low.indexOf(t,i+t.length))occ.push({s:i,e:i+t.length});if(occ.length>=2000)cap=true;ph.push({x,occ})}
  const withP=d.mode===ZWITH,hits=[];let n=0;
- const near=m=>ph.some(p=>p.occ.some(o=>d.prox>0?Math.max(o.s-m.e,m.s-o.e)<=d.prox:true));
- d.pats.forEach((p,j)=>{const ms=((pr[j]||{}).ms||[]).filter(m=>!withP||near(m));
+ /* all occurrences sorted by start with a running maximum of ends: a match m is near one when some occurrence starts by m.e+prox and the best end among those reaches m.s-prox */
+ const all=ph.flatMap(p=>p.occ).sort((a,b)=>a.s-b.s),pm=[];let mx=-1;for(const o of all){mx=Math.max(mx,o.e);pm.push(mx)}
+ const near=m=>{if(!all.length)return false;if(!(d.prox>0))return true;const lim=m.e+d.prox;let lo=0,hi=all.length;
+  while(lo<hi){const mid=(lo+hi)>>1;if(all[mid].s<=lim)lo=mid+1;else hi=mid}return lo>0&&pm[lo-1]>=m.s-d.prox};
+ d.pats.forEach((p,j)=>{const x=pr[j]||{},ms=(x.ms||[]).filter(m=>!withP||near(m));if(x.ms&&x.ms.length>=1000)cap=true;
   n+=p.u?new Set(ms.map(m=>T.slice(m.s,m.e))).size:ms.length;hits.push(...ms)});
  if(!withP)for(const p of ph){n+=p.x.u?(p.occ.length?1:0):p.occ.length;hits.push(...p.occ)}
- return{n,hits}}
+ return{n,hits,cap}}
 /* Engine expression: ((D1.S > 2) AND (D2.S > 0)) OR NOT (D3.S >= 5). Throws {pos,msg}; pos is 0-based. */
 function zEval(src,counts){const tk=[],r=/>=|<=|==|=|>|<|\(|\)|\d+|[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?/y,w=/\s*/y;let p=0;
  for(;;){w.lastIndex=p;w.exec(src);p=w.lastIndex;if(p>=src.length)break;r.lastIndex=p;const m=r.exec(src);
@@ -1731,16 +1742,16 @@ function zBuild(){const opt=(v,t,c)=>'<option value="'+v+'"'+(c?' selected':'')+
    '<select data-zk="hu" aria-label="Count">'+opt('A','Count all matches',!p.u)+opt('U','Count unique matches',p.u)+'</select><button class="lnk" data-zrmh="'+j+'">Remove</button></div>').join('')+
   '<button class="lnk" data-zaddh>Add phrase</button> <button class="btn" data-zcopy style="float:right">Copy as ZIA API JSON</button></div>').join('');
  $('#zex').value=ZS.expr}
-function zRender(){const T=S.text,m=[],counts=[];
- ZS.dicts.forEach((d,i)=>{const pr=ZR.pr[i]||[],r=zCount(d,pr,T);counts.push(r.n);m.push(...r.hits);
+function zRender(){const T=S.text,m=[],counts=[],caps=[];
+ ZS.dicts.forEach((d,i)=>{const pr=ZR.pr[i]||[],r=zCount(d,pr,T);counts.push(r.n);caps.push(r.cap);m.push(...r.hits);
   const card=document.querySelector('#zdl [data-z="'+i+'"]');if(!card)return;
-  card.classList.toggle('hit',r.n>0);card.querySelector('.zn').innerHTML='<b>'+r.n+'</b> hit'+(r.n===1?'':'s');
+  card.classList.toggle('hit',r.n>0);card.querySelector('.zn').innerHTML=r.cap?'at least <b>'+fmt(r.n)+'</b> hits (stopped)':'<b>'+r.n+'</b> hit'+(r.n===1?'':'s');
   d.pats.forEach((p,j)=>{const el=card.querySelector('[data-ze="'+j+'"]'),x=pr[j]||{};if(!el)return;
    el.textContent=x.rej&&x.rej.length?'Zscaler would reject this pattern: '+x.rej.join('; ')+'. It is not counted here.':x.err||(x.ms?x.ms.length+' match'+(x.ms.length===1?'':'es')+(x.ms.length>=1000?' (stopped at 1,000)':''):'');
    el.style.color=x.rej||x.err?'':'var(--mut)'})});
  ZR.matches=m.sort((a,b)=>a.s-b.s);
- const er=$('#zerr'),v=$('#zver');er.textContent='';
- try{const ok=zEval(ZS.expr,counts);v.innerHTML='<b>Engine verdict: '+(ok?'MATCH':'NO MATCH')+'</b>. '+counts.map((c,i)=>'D'+(i+1)+'.S = '+c).join(', ')+'.';v.className='vs '+(ok?'hit':'')}
+ const er=$('#zerr'),v=$('#zver');er.textContent='';$('#znote').textContent=ZNOTE;
+ try{const ok=zEval(ZS.expr,counts);v.innerHTML='<b>Engine verdict: '+(ok?'MATCH':'NO MATCH')+'</b>. '+counts.map((c,i)=>'D'+(i+1)+'.S = '+(caps[i]?'at least '+fmt(c)+' (stopped)':c)).join(', ')+'.';v.className='vs '+(ok?'hit':'')}
  catch(e){if(e.pos===undefined)throw e;v.textContent='';er.textContent='Expression error at position '+(e.pos+1)+': '+e.msg+'.'}}
 function zKick(){if(ZR.key===zKeyNow()){zRender();return}zRender();clearTimeout(zT);zT=setTimeout(zRun,150)}
 async function zRun(){const gen=++zGen,key=zKeyNow(),T=S.text,res=[];
@@ -1762,17 +1773,22 @@ function zStart(){zLoad();zBuild();
   zSave();draw()});
  z.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const card=b.closest('[data-z]'),d=card&&ZS.dicts[+card.dataset.z],D=b.dataset;
   if('zcopy'in D){copy(b,zJson(d),'Copy as ZIA API JSON');return}
-  if('zrm'in D)ZS.dicts.splice(+D.zrm,1);else if('zrmp'in D)d.pats.splice(+D.zrmp,1);else if('zrmh'in D)d.phr.splice(+D.zrmh,1);
+  ZNOTE='';
+  if('zrm'in D){const k=+D.zrm+1;ZS.dicts.splice(k-1,1);let hit=false;
+   /* higher dictionaries move down one place, so their references follow them; a reference to the removed one is left in place and flagged */
+   ZS.expr=ZS.expr.replace(/\bD(\d+)\.S\b/gi,(m,n)=>{n=+n;if(n===k){hit=true;return m}return n>k?'D'+(n-1)+'.S':m});
+   if(hit)ZNOTE='D'+k+' was removed; the expression still referred to it. Fix the expression: D'+k+' now means the dictionary that followed it.'}
+  else if('zrmp'in D)d.pats.splice(+D.zrmp,1);else if('zrmh'in D)d.phr.splice(+D.zrmh,1);
   else if('zaddp'in D)d.pats.push({re:'',u:false});else if('zaddh'in D)d.phr.push({t:'',u:false});else return;
-  zSave();zBuild();draw()});
- $('#zadd').addEventListener('click',()=>{if(ZS.dicts.length>=10)return;ZS.dicts.push(zNew(ZS.dicts.length+1));zSave();zBuild();draw()});
- $('#zex').addEventListener('input',e=>{ZS.expr=e.target.value;zSave();draw()})}
+  ZR={key:'',pr:[],matches:[]};zSave();zBuild();draw()});
+ $('#zadd').addEventListener('click',()=>{if(ZS.dicts.length>=10)return;ZS.dicts.push(zNew(ZS.dicts.length+1));ZNOTE='';ZR={key:'',pr:[],matches:[]};zSave();zBuild();draw()});
+ $('#zex').addEventListener('input',e=>{ZS.expr=e.target.value;ZNOTE='';zSave();draw()})}
 /* ---------- Microsoft Purview custom sensitive information type ---------- */
 const PKEY='dlp-detector-lab-purview-v1',PCONF={High:85,Medium:75,Low:65},PVAL={'':'None',luhn:'Luhn checksum',verhoeff:'Verhoeff checksum'};
 const pNew=()=>({name:'Card with keyword',prox:300,re:'\\b\\d{4}[ -]?\\d{4}[ -]?\\d{4}[ -]?\\d{4}\\b',val:'luhn',
  sup:[{k:'kw',v:'card, credit, debit',min:1}],
  pat:[{c:'High',req:'S1',any:'',amin:1,amax:''},{c:'Low',req:'',any:'',amin:1,amax:''}],n:1,lvl:'Medium'});
-let PS=pNew(),PR={key:'',pri:null,sup:[],matches:[]},pGen=0,pT;
+let PS=pNew(),PR={key:'',pri:null,sup:[],matches:[]},pGen=0,pT,PNOTE='';
 const PRUN=new Runner(1500);
 const pKeyNow=()=>S.text+'\u0001'+JSON.stringify(PS);
 const pSave=()=>{if(noSave)return;try{localStorage.setItem(PKEY,JSON.stringify(PS))}catch(e){}};
@@ -1781,30 +1797,31 @@ function pFrom(o){try{if(!o||typeof o!=='object')return;const d=pNew(),s=x=>Stri
  PS={name:s(o.name||d.name),prox:Math.min(100000,Math.max(1,parseInt(o.prox)||300)),re:s(o.re),val:PVAL[o.val]?o.val:'',n:Math.max(1,parseInt(o.n)||1),lvl:PCONF[o.lvl]?o.lvl:'Medium',
   sup:(Array.isArray(o.sup)?o.sup:[]).slice(0,20).map(x=>({k:x.k==='re'?'re':'kw',v:s(x.v),min:Math.max(1,parseInt(x.min)||1)})),
   pat:(Array.isArray(o.pat)?o.pat:[]).slice(0,10).map(x=>({c:PCONF[x.c]?x.c:'Low',req:s(x.req),any:s(x.any),amin:Math.max(0,parseInt(x.amin)||0),amax:x.amax===''||x.amax==null?'':Math.max(0,parseInt(x.amax)||0)}))}}catch(e){}}
+const pBad=(str,n)=>String(str).split(/[,\s]+/).some(t=>{const m=/^S(\d+)$/i.exec(t);return m&&(+m[1]<1||+m[1]>n)});
 const pRefs=(str,n)=>[...new Set(String(str).split(/[,\s]+/).map(t=>/^S(\d+)$/i.exec(t)).filter(Boolean).map(m=>+m[1]-1))].filter(i=>i>=0&&i<n);
 const pRej=src=>{const r=productCheck(src).find(p=>p.product==='Microsoft Purview');return r?r.issues:[]};
 /* Whole-word, case-insensitive keyword occurrences (matchStyle="word"). */
-function pKw(terms,T){const low=T.toLowerCase(),o=[],al=c=>c&&/[A-Za-z0-9]/.test(c);
- for(const t0 of String(terms).split(',')){const t=t0.trim().toLowerCase();if(!t)continue;
+function pKw(terms,T){const low=fold(T),o=[],al=c=>c&&/[A-Za-z0-9]/.test(c);
+ for(const t0 of String(terms).split(',')){const t=fold(t0.trim());if(!t)continue;
   for(let i=low.indexOf(t);i>=0&&o.length<5000;i=low.indexOf(t,i+t.length))if(!al(T[i-1])&&!al(T[i+t.length]))o.push({s:i,e:i+t.length})}return o}
 /* The window is prox characters either side of the primary match; a supporting match counts when it lies wholly inside it. */
 function pEval(T,pri,occ){const n=PS.sup.length,out=[];
  for(const m of pri){const w0=m.s-PS.prox,w1=m.e+PS.prox,cnt=PS.sup.map((s,i)=>occ[i].filter(o=>o.s>=w0&&o.e<=w1&&(o.e<=m.s||o.s>=m.e)).length);
   const ok=i=>cnt[i]>=PS.sup[i].min;let best=null;
-  PS.pat.forEach((p,pi)=>{const rq=pRefs(p.req,n),an=pRefs(p.any,n);if(!rq.every(ok))return;
+  PS.pat.forEach((p,pi)=>{if(pBad(p.req,n)||pBad(p.any,n))return;const rq=pRefs(p.req,n),an=pRefs(p.any,n);if(!rq.every(ok))return;
    if(an.length){const k=an.filter(ok).length;if(k<p.amin||(p.amax!==''&&k>p.amax))return}
    if(!best||PCONF[p.c]>PCONF[best.c])best={c:p.c,pi}});
   out.push({m,c:best&&best.c,pi:best&&best.pi,cnt})}
  return out}
-const xe=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const xe=s=>String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 function pXml(){const n=PS.sup.length,id=()=>crypto.randomUUID(),m=(i,x)=>PS.sup[i].k==='kw'?'Keyword_S'+(i+1):'Regex_S'+(i+1);
  const ref=i=>'<Match idRef="'+m(i)+'"'+(PS.sup[i].min>1?' minCount="'+PS.sup[i].min+'"':'')+'/>';
- const pats=PS.pat.map(p=>{const rq=pRefs(p.req,n),an=pRefs(p.any,n);
+ const pats=PS.pat.filter(p=>!pBad(p.req,n)&&!pBad(p.any,n)).map(p=>{const rq=pRefs(p.req,n),an=pRefs(p.any,n);
   return'    <Pattern confidenceLevel="'+PCONF[p.c]+'">\n      <IdMatch idRef="Regex_primary"/>\n'+rq.map(i=>'      '+ref(i)+'\n').join('')+
   (an.length?'      <Any minMatches="'+p.amin+'"'+(p.amax===''?'':' maxMatches="'+p.amax+'"')+'>\n'+an.map(i=>'        '+ref(i)+'\n').join('')+'      </Any>\n':'')+'    </Pattern>\n'}).join('');
  const rec=Math.max(65,...PS.pat.map(p=>PCONF[p.c]));
  const val=PS.val==='luhn'?'Validator_luhn':'';
- return'<Rules>\n  <!-- '+xe(PS.name).replace(/--/g,'- -')+' -->\n  <Entity id="'+id()+'" patternsProximity="'+PS.prox+'" recommendedConfidence="'+rec+'">\n'+pats+'  </Entity>\n'+
+ return'<Rules>\n  <!-- '+xe(PS.name).replace(/-{2,}/g,m=>m.split('').join(' '))+' -->\n  <Entity id="'+id()+'" patternsProximity="'+PS.prox+'" recommendedConfidence="'+rec+'">\n'+pats+'  </Entity>\n'+
  (PS.val==='luhn'?'  <Validators id="Validator_luhn">\n    <Validator type="Luhn"/>\n  </Validators>\n':'')+
  '  <Regex id="Regex_primary"'+(val?' validators="'+val+'"':'')+'>'+xe(PS.re)+'</Regex>\n'+
  PS.sup.map((s,i)=>s.k==='re'?'  <Regex id="Regex_S'+(i+1)+'">'+xe(s.v)+'</Regex>\n':
@@ -1843,10 +1860,12 @@ function pRender(){const T=S.text,pri=(PR.pri&&PR.pri.ms)||[],occ=PS.sup.map((s,
  PS.sup.forEach((s,i)=>{const x=PR.sup[i]||{};set('[data-pse="'+i+'"]',s.k==='re'?(msg(s.v)||x.err||(x.ms?x.ms.length+' match'+(x.ms.length===1?'':'es'):'')):occ[i].length+' occurrence'+(occ[i].length===1?'':'s'),!(s.k==='re'&&(msg(s.v)||x.err)))});
  PS.pat.forEach((p,i)=>{const bad=[...pRefs(p.req,PS.sup.length),...pRefs(p.any,PS.sup.length)].length!==[...String(p.req+','+p.any).split(/[,\s]+/).filter(Boolean)].length;
   set('[data-ppe="'+i+'"]',bad?'Use ids S1 to S'+PS.sup.length+', each once.':ev.filter(x=>x.pi===i).length+' primary match'+(ev.filter(x=>x.pi===i).length===1?'':'es')+' land on this pattern',!bad)});
- const c=PS.sup.length?'':'',best=ev.reduce((a,x)=>x.c&&(!a||PCONF[x.c]>PCONF[a])?x.c:a,null),ok=ev.filter(x=>x.c&&PCONF[x.c]>=PCONF[PS.lvl]).length;
- const ni=document.getElementById('pvn');if(ni)ni.innerHTML='<b>'+ev.length+'</b> instance'+(ev.length===1?'':'s');
+ const best=ev.reduce((a,x)=>x.c&&(!a||PCONF[x.c]>PCONF[a])?x.c:a,null),ok=ev.filter(x=>x.c&&PCONF[x.c]>=PCONF[PS.lvl]).length;
+ const ni=document.getElementById('pvn');const cap=!!(PR.pri&&PR.pri.ms&&PR.pri.ms.length>=1000);
+ if(ni)ni.innerHTML=cap?'at least <b>'+fmt(ev.length)+'</b> instances (stopped)':'<b>'+ev.length+'</b> instance'+(ev.length===1?'':'s');
+ $('#pvnote').textContent=PNOTE;
  const v=$('#pvv'),det=ev.length?'<ul class="k" style="margin:6px 0">'+ev.map(x=>'<li><span class="mono">'+esc(T.slice(x.m.s,x.m.e))+'</span>: '+(x.c?x.c+' ('+PCONF[x.c]+'), pattern '+(x.pi+1):'no pattern satisfied, ignored')+'</li>').join('')+'</ul>':'';
- v.innerHTML='<b>Policy verdict: '+(ok>=PS.n?'MATCH':'NO MATCH')+'</b>. Highest confidence '+(best?best+' ('+PCONF[best]+')':'none')+'; '+ok+' instance'+(ok===1?'':'s')+' at '+PS.lvl+' or above, '+PS.n+' needed.'+det;
+ v.innerHTML='<b>Policy verdict: '+(ok>=PS.n?'MATCH':'NO MATCH')+'</b>. Highest confidence '+(best?best+' ('+PCONF[best]+')':'none')+'; '+(cap?'at least ':'')+ok+' instance'+(ok===1?'':'s')+' at '+PS.lvl+' or above, '+PS.n+' needed.'+det;
  v.className='vs '+(ok>=PS.n?'hit':'');
  const card=document.querySelector('[data-pv]');if(card)card.classList.toggle('hit',ok>=PS.n)}
 const pChk=(v,s)=>{const d=dig(s);return d.length>0&&(v==='luhn'?luhn(d):v==='verhoeff'?verhoeff(d):true)};
@@ -1865,12 +1884,18 @@ function pStart(){pLoad();pBuild();const z=$('#pvb');
   if(k==='name')PS.name=t.value;else if(k==='prox')PS.prox=Math.max(1,iv(t.value)||300);else if(k==='re')PS.re=t.value;else if(k==='val')PS.val=t.value;else if(k==='n')PS.n=Math.max(1,iv(t.value));else if(k==='lvl')PS.lvl=t.value;
   else if(s){if(k==='sk')s.k=t.value;else if(k==='sv')s.v=t.value;else s.min=Math.max(1,iv(t.value))}
   else if(p){if(k==='pc')p.c=t.value;else if(k==='preq')p.req=t.value;else if(k==='pany')p.any=t.value;else if(k==='pamin')p.amin=iv(t.value);else p.amax=t.value.trim()===''?'':iv(t.value)}
-  pSave();if(k==='sk')pBuild();draw()});
+  PNOTE='';pSave();if(k==='sk'){PR.sup=[];pBuild()}draw()});
  z.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const D=b.dataset;
   if('pcopy'in D){copy(b,'<!-- For reference; validate with the Purview SIT test tool before upload. -->\n'+pXml(),'Copy rule package XML');return}
-  if('prms'in D)PS.sup.splice(+D.prms,1);else if('prmp'in D)PS.pat.splice(+D.prmp,1);
+  PNOTE='';
+  if('prms'in D){const k=+D.prms+1,hit=[];PS.sup.splice(k-1,1);
+   /* higher ids move down one place; the removed id is dropped from every pattern and the patterns it was in are reported */
+   const fx=(str,i)=>String(str).split(/[,\s]+/).filter(Boolean).flatMap(t=>{const m=/^S(\d+)$/i.exec(t);if(!m)return[t];const n=+m[1];if(n===k){hit.push(i+1);return[]}return['S'+(n>k?n-1:n)]}).join(', ');
+   PS.pat.forEach((q,i)=>{q.req=fx(q.req,i);q.any=fx(q.any,i)});
+   if(hit.length)PNOTE='S'+k+' was removed and dropped from pattern'+(new Set(hit).size===1?' ':'s ')+[...new Set(hit)].join(', ')+'. Check what those patterns now require.'}
+  else if('prmp'in D)PS.pat.splice(+D.prmp,1);
   else if('padds'in D){if(PS.sup.length>=20)return;PS.sup.push({k:'kw',v:'',min:1})}else if('paddp'in D){if(PS.pat.length>=10)return;PS.pat.push({c:'Medium',req:'',any:'',amin:1,amax:''})}else return;
-  pSave();pBuild();draw()})}
+  PR={key:'',pri:null,sup:[],matches:[]};pSave();pBuild();draw()})}
 
 function startPolicy(data){
  merge(load());if(data)merge(data);
@@ -2754,7 +2779,12 @@ function cfRust(p){const bad=new Set(),note=[],U=/\\[pP]/.test(p);let out='',fl=
   q=0;out+=c}
  return{bad:[...bad],note,js:out,fl}}
 /* shortcut: JS RegExp without the u flag, so Unicode classes (\d, \w) differ from Rust on non-ASCII text; upgrade by translating classes. */
-const cfWild=(p,strict)=>{let r='';for(let i=0;i<p.length;i++){const c=p[i];if(c==='*')r+='.*';else if(c==='\\'&&p[i+1]==='\\'){r+='\\\\';i++}else if(c==='\\'&&p[i+1]==='*'){r+='\\*';i++}else r+=c.replace(/[.*+?^${}()|[\]\\\/]/g,'\\$&')}return new RegExp('^'+r+'$',strict?'s':'si')};
+/* Linear-memory glob matcher (no RegExp): * matches any run, \\ and \* are literals, the rest is literal; strict = case sensitive. Greedy with one backtrack point, so it is O(text x pattern), never exponential. */
+const cfWild=(p,strict)=>{const L=[];for(let i=0;i<p.length;i++){const c=p[i];if(c==='*')L.push(null);else if(c==='\\'&&(p[i+1]==='\\'||p[i+1]==='*')){L.push(p[i+1]);i++}else L.push(c)}
+ const f=strict?c=>c:c=>{const l=c.toLowerCase();return l.length===1?l:c},P=L.map(x=>x===null?null:f(x));
+ return{source:'',lastIndex:0,test(a){let i=0,j=0,st=-1,mk=0;
+  while(i<a.length){if(j<P.length&&P[j]!==null&&P[j]===f(a[i])){i++;j++}else if(j<P.length&&P[j]===null){st=j++;mk=i}else if(st>=0){j=st+1;i=++mk}else return false}
+  while(j<P.length&&P[j]===null)j++;return j===P.length}}};
 function cfParse(src){const T=cfLex(src),W=[],err=(msg,pos)=>{throw{msg,pos}};let i=0,rx=0;
  const eof=()=>i>=T.length,pos=()=>eof()?src.length:T[i].p;
  const kw=w=>{const t=T[i];return t&&t.k==='id'&&t.v===w?t:null},op=o=>{const t=T[i];return t&&t.k==='op'&&t.v===o?t:null};
@@ -2992,7 +3022,9 @@ const CFS={scanner:{n:'Scanner on /admin',method:'GET',url:'https://www.example.
 let CF=CFDEF(),cfT;
 const cfSave=()=>{if(noSave)return;try{localStorage.setItem(CFKEY,JSON.stringify(CF))}catch(e){}};
 const CFIDS={rule:'#cfrule',aws:'#awrule',method:'#cfmeth',url:'#cfurl',hdr:'#cfhdr',ip:'#cfip',body:'#cfbody'};
-function cfRun(){clearTimeout(cfT);const aw=CF.mode==='aws',T=aw?CF.aws:CF.rule,r=aw?awEval(T,CF):cfEval(T,CF),vh=$('#cfvh'),dot=$('#cfdot');let s='',sm=r.err?'':aw?(r.v?'The statement matches this request'+(r.act?', so the '+r.act+' action would apply.':'.'):'The statement does not match this request, so the rule would not run.'):r.v?'The rule expression is true for this request, so its action would run.':'The rule expression is false for this request, so it would not run.';
+let cfHeld=false;
+function cfRun(){clearTimeout(cfT);if(cfHeld){$('#cfvh').textContent='NOT RUN';$('#cfvh').className='vh';$('#cfdot').className='dot';$('#cfvs').textContent='Shared rules run when you press Run.';$('#cfrun').hidden=false;$('#cfcaret').hidden=true;$('#cftr').innerHTML='';$('#cfwarn').innerHTML='';return}
+ $('#cfrun').hidden=true;const aw=CF.mode==='aws',T=aw?CF.aws:CF.rule,r=aw?awEval(T,CF):cfEval(T,CF),vh=$('#cfvh'),dot=$('#cfdot');let s='',sm=r.err?'':aw?(r.v?'The statement matches this request'+(r.act?', so the '+r.act+' action would apply.':'.'):'The statement does not match this request, so the rule would not run.'):r.v?'The rule expression is true for this request, so its action would run.':'The rule expression is false for this request, so it would not run.';
  const w=r.warn.filter(x=>x.k==='warn'),inf=r.warn.filter(x=>x.k!=='warn');
  vh.textContent=r.err?'ERROR':r.v?'MATCH':'NO MATCH';vh.className='vh '+(r.err||r.v?'hit':'good');dot.className='dot '+(r.err||r.v?'hit':'good');
  if(r.err&&r.err.pos<0)sm='Error: '+r.err.msg;
@@ -3018,9 +3050,10 @@ function startCF(d){if(d&&typeof d==='object'){const f=CFDEF();for(const k in f)
  $('#cfsamp').innerHTML=Object.keys(CFS).map(k=>'<button data-cs="'+k+'">'+CFS[k].n+'</button>').join('');
  cfFill();for(const k in CFIDS)$(CFIDS[k]).addEventListener('input',e=>{CF[k]=e.target.value;cfSave();clearTimeout(cfT);cfT=setTimeout(cfRun,120)});
  $('#cfsamp').addEventListener('click',e=>{const b=e.target.closest('[data-cs]');if(!b)return;const s=CFS[b.dataset.cs];for(const k in CFIDS)if(k!=='rule'&&k!=='aws')CF[k]=s[k];cfFill();cfSave();cfRun()});
- $('#cfex').addEventListener('click',()=>{CF.rule=CFDEF().rule;cfFill();cfSave();cfRun()});
+ $('#cfrun').addEventListener('click',()=>{cfHeld=false;cfRun()});
+ $('#cfex').addEventListener('click',()=>{cfHeld=false;CF.rule=CFDEF().rule;cfFill();cfSave();cfRun()});
  $('#awsamp').innerHTML=Object.keys(AWEX).map(k=>'<button data-ae="'+k+'">'+AWEX[k][0]+'</button>').join('');
- $('#awsamp').addEventListener('click',e=>{const b=e.target.closest('[data-ae]');if(!b)return;CF.aws=AWEX[b.dataset.ae][1];cfFill();cfSave();cfRun()});
+ $('#awsamp').addEventListener('click',e=>{const b=e.target.closest('[data-ae]');if(!b)return;cfHeld=false;CF.aws=AWEX[b.dataset.ae][1];cfFill();cfSave();cfRun()});
  $('#cfmode').addEventListener('click',e=>{const b=e.target.closest('[data-cm]');if(!b)return;cfMode(b.dataset.cm);cfSave();location.hash=b.dataset.cm==='aws'?'#waf-aws':'#cloudflare';cfRun()});$('#cfsend').addEventListener('click',cfProbe);cfRun()}
 
 /* ================= shareable links: state in the URL fragment, no server ================= */
@@ -3069,35 +3102,39 @@ const shPol=o=>{o=shO(o);const r={s:{}},s=r.s;
 const SHV={workbench:{chk:shWB,get:()=>({src:WB.src,fl:WB.fl,val:WB.val,text:WB.text,yes:WB.yes,no:WB.no}),
   put:r=>{Object.assign(WB,WDEF(),r);wSync()}},
  cloudflare:{chk:shCF,get:()=>({rule:CF.rule,method:CF.method,url:CF.url,hdr:CF.hdr,ip:CF.ip,body:CF.body,mode:CF.mode,aws:CF.aws}),
-  put:r=>{Object.assign(CF,CFDEF(),r);cfFill();cfRun()}},
+  put:r=>{Object.assign(CF,CFDEF(),r);cfHeld=true;cfFill();cfRun()}},
  policy:{chk:shPol,get:()=>({text:S.text,act:S.act,mask:S.mask,uniq:S.uniq,win:S.win,
    det:Object.fromEntries(DET.filter(x=>S.det[x.id].on).map(x=>{const c=S.det[x.id];return[x.id,{min:c.min,kw:c.kw,words:c.words,allow:c.allow||''}]})),
    customs:S.customs.map(c=>({name:c.name,re:c.re,i:c.i,kw:c.kw,words:c.words,min:c.min,val:c.val})),z:ZS,p:PS}),
-  put:r=>{S=DEF();merge(r.s);if('text'in r.s)S.preset='';ZS={dicts:[zNew(1)],expr:'D1.S > 0'};PS=pNew();zFrom(r.z);pFrom(r.p);sync();zBuild();pBuild();draw()}}};
+  put:r=>{S=DEF();merge(r.s);if('text'in r.s)S.preset='';ZS={dicts:[zNew(1)],expr:'D1.S > 0'};PS=pNew();ZR={key:'',pr:[],matches:[]};PR={key:'',pri:null,sup:[],matches:[]};ZNOTE=PNOTE='';zFrom(r.z);pFrom(r.p);sync();zBuild();pBuild();draw()}}};
 const b64e=u=>{let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
 const b64d=t=>{const s=atob(t.replace(/-/g,'+').replace(/_/g,'/')),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u};
 async function shPipe(u,Ctor,max){const rd=new Blob([u]).stream().pipeThrough(new Ctor('deflate-raw')).getReader(),o=[];let n=0;
  for(;;){const{done,value}=await rd.read();if(done)break;n+=value.length;if(n>max){rd.cancel();throw 0}o.push(value)}
  const r=new Uint8Array(n);let p=0;for(const c of o){r.set(c,p);p+=c.length}return r}
 /* 'z' = deflate-raw, 'u' = plain (browsers without CompressionStream). Decoded size is capped while inflating, so a small link cannot expand into a huge payload. */
-async function shEnc(o){const u=new TextEncoder().encode(JSON.stringify(o));if(u.length>SH_MAX)throw 0;let t;
+async function shEnc(o,view){if(view){let rt;try{rt=JSON.parse(JSON.stringify(o));shShape(rt,0);SHV[view].chk(rt)}catch(e){throw'a value in this view is longer or larger than a shared link allows'}}
+ const u=new TextEncoder().encode(JSON.stringify(o));if(u.length>SH_MAX)throw'over the 64 KB limit';let t;
  if(typeof CompressionStream==='function')try{t='z'+b64e(await shPipe(u,CompressionStream,SH_MAX*2))}catch(e){}
- t=t||'u'+b64e(u);if(t.length>SH_URL)throw 0;return t}
+ t=t||'u'+b64e(u);if(t.length>SH_URL)throw'over the link length limit';return t}
 async function shDec(t){if(t.length<2||t.length>SH_URL)throw 0;const u=b64d(t.slice(1));let b;
  if(t[0]==='z'){if(typeof DecompressionStream!=='function')throw 0;b=await shPipe(u,DecompressionStream,SH_MAX)}else if(t[0]==='u'&&u.length<=SH_MAX)b=u;else throw 0;
  const o=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(b));shShape(o,0);return o}
 function shBanner(msg,bad){$('#shbt').textContent=msg;$('#shbn').hidden=false;$('#shbn').dataset.bad=bad?'1':''}
 let shSeen='';
-async function shApply(){const m=/^#(workbench|policy|cloudflare)\/s=([A-Za-z0-9_-]*)$/.exec(location.hash);if(!m||location.hash===shSeen)return;shSeen=location.hash;
- try{const v=SHV[m[1]],r=v.chk(await shDec(m[2]));noSave=true;v.put(r);shBanner('Loaded from a shared link')}
- catch(e){noSave=false;shBanner('This shared link could not be read',true)}}
+async function shApply(){const m=/^#(workbench|policy|cloudflare)\/s=([A-Za-z0-9_-]*)$/.exec(location.hash);if(!m||location.hash===shSeen)return;const h=shSeen=location.hash;
+ try{const v=SHV[m[1]],r=v.chk(await shDec(m[2]));if(location.hash!==h)return;noSave=true;v.put(r);shBanner('Loaded from a shared link')}
+ catch(e){if(location.hash===h){noSave=false;shBanner('This shared link could not be read',true)}}}
 function shStart(){
  $('#shbx').addEventListener('click',()=>{$('#shbn').hidden=true});
  $$('.shr').forEach(b=>b.addEventListener('click',async()=>{const st=b.nextElementSibling,say=x=>{st.textContent=x;setTimeout(()=>{st.textContent=''},2500)};
-  let url;try{url=document.URL.split('#')[0]+'#'+b.dataset.sh+'/s='+await shEnc(SHV[b.dataset.sh].get())}catch(e){say('Too much data to share (limit 64 KB)');return}
+  let url;try{url=document.URL.split('#')[0]+'#'+b.dataset.sh+'/s='+await shEnc(SHV[b.dataset.sh].get(),b.dataset.sh)}catch(e){say('Too much data to share'+(typeof e==='string'?': '+e:' (limit 64 KB)'));return}
   const lab=b.textContent;await copy(b,url,lab);say(b.textContent==='Copied'?'Link copied':'Copy blocked here')}));
  /* the first edit of a shared view makes it the user's own state again, saved as usual */
- for(const t of['input','change','click'])document.addEventListener(t,e=>{if(noSave&&e.target.closest&&e.target.closest('[data-view]')&&!e.target.closest('.shr'))noSave=false},true);
+ /* typing or choosing is an edit; clicks count only on buttons that change state (tabs, filters and Copy do not) */
+ const MUT='[data-cs],[data-ae],[data-p],[data-rm],[data-zrm],[data-zrmp],[data-zrmh],[data-zaddp],[data-zaddh],[data-prms],[data-prmp],[data-padds],[data-paddp],[data-lib],[data-ins],[data-svx],[data-xy],[data-xn],#zadd,#cfex,#clear,#wvcp,#wvswap,#wsuse,#wsend,#wsv';
+ for(const t of['input','change','click'])document.addEventListener(t,e=>{const el=e.target;if(!noSave||!el.closest||!el.closest('[data-view]')||el.closest('.shr'))return;
+  if(t!=='click'||el.closest(MUT))noSave=false},true);
  addEventListener('hashchange',shApply);shApply()}
 
 /* ================= views ================= */

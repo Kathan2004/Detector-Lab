@@ -403,6 +403,8 @@ await test('share link round-trips the Cloudflare rule and sample request', asyn
   const q = await openShared(link);
   try {
     expect(await q.inputValue('#cfrule') === 'http.host eq "shared.example.org"' && await q.inputValue('#cfurl') === 'https://shared.example.org/x?y=1' && await q.inputValue('#cfip') === '192.0.2.77', 'fields not restored');
+    expect(await q.textContent('#cfvh') === 'NOT RUN' && await q.isVisible('#cfrun'), 'shared rule ran without pressing Run');
+    await q.click('#cfrun'); await q.waitForTimeout(300);
     expect(await q.textContent('#cfvh') === 'MATCH', 'rule did not evaluate on the shared request');
     expect(/Loaded from a shared link/.test(await bannerText(q)), 'banner missing');
     expect(await stored(q, 'dlp-lab-cf-v1') === null, 'shared state was saved without an edit');
@@ -459,6 +461,7 @@ await test('aws waf: share link round-trips the AWS mode', async p => {
   const q = await openShared(link);
   try {
     expect(await q.isVisible('#awrule') && (await q.inputValue('#awrule')).includes('ByteMatchStatement') && await q.inputValue('#cfurl') === 'https://shared.example.org/s?q=%3Cscript%3E', 'AWS state not restored');
+    await q.click('#cfrun'); await q.waitForTimeout(300);
     expect(await q.textContent('#cfvh') === 'MATCH', 'shared AWS rule did not evaluate');
     expect(await q.isHidden('#cfrule'), 'Cloudflare editor should be hidden in AWS mode');
   } finally { await q.context().close(); }
@@ -500,6 +503,123 @@ await test('tampered, garbage and oversized links are refused and the page still
   await p.goto(BASE + '#workbench'); await p.waitForTimeout(500);
   await p.fill('#wtext', 'x'.repeat(70000)); await p.click('[data-sh=workbench]');
   await p.waitForFunction(() => /Too much data/.test(document.querySelector('[data-sh=workbench]').nextElementSibling.textContent));
+});
+
+
+// ---- review fixes ----
+const ZK = 'dlp-detector-lab-zia-v1', PK = 'dlp-detector-lab-purview-v1', SK = 'dlp-detector-lab-v1';
+const seed = (text, z, pv) => `localStorage.setItem(${JSON.stringify(SK)}, ${JSON.stringify(JSON.stringify({ text }))});` + (z ? `localStorage.setItem(${JSON.stringify(ZK)}, ${JSON.stringify(JSON.stringify(z))});` : '') + (pv ? `localStorage.setItem(${JSON.stringify(PK)}, ${JSON.stringify(JSON.stringify(pv))});` : '');
+const zd = (o) => Object.assign({ name: 'D', mode: 'MATCH_CUSTOM_ANY_PATTERN_WITH_ANY_PHRASE', prox: 1, pats: [{ re: 'x', u: false }], phr: [] }, o);
+const withInit = (init, fn) => { fn.init = init; return fn; };
+const stubClip = p => p.evaluate(() => { Object.defineProperty(navigator, 'clipboard', { value: { writeText: async t => { window.__c = t; } }, configurable: true }); });
+
+{ const T = 'x'.repeat(1000) + 'a'.repeat(2000) + 'y'.repeat(57000);
+  await test('zscaler proximity scan is linear: 50 phrases, 2000 occurrences, 1000 matches finish under 1 s', withInit(
+    () => { const T = 'x'.repeat(1000) + 'a'.repeat(2000) + 'y'.repeat(57000); localStorage.setItem('dlp-detector-lab-v1', JSON.stringify({ text: T }));
+      localStorage.setItem('dlp-detector-lab-zia-v1', JSON.stringify({ expr: 'D1.S > 0', dicts: [{ name: 'D', mode: 'MATCH_CUSTOM_ANY_PATTERN_WITH_ANY_PHRASE', prox: 1, pats: [{ re: 'x', u: false }], phr: Array.from({ length: 50 }, () => ({ t: 'a', u: false })) }] })); },
+    async p => {
+      await p.goto(BASE + '#policy');
+      const t0 = Date.now();
+      await p.waitForFunction(() => /D1\.S = (at least )?2\b/.test(document.querySelector('#zver').textContent), null, { timeout: 5000 });
+      const ms = Date.now() - t0, v = await p.textContent('#zver');
+      expect(ms < 1000, 'took ' + ms + ' ms');
+      expect(/D1\.S = (at least )?2\b/.test(v), 'wrong count: ' + v);
+    })); }
+
+await test('zscaler and purview case folding keeps offsets after a character that grows when lower-cased', withInit(
+  seed('İİİİ conf XX', { expr: 'D1.S > 0', dicts: [zd({ pats: [{ re: 'XX', u: false }], phr: [{ t: 'conf', u: false }] })] }), async p => {
+    await p.goto(BASE + '#policy'); await p.waitForTimeout(900);
+    expect(/D1\.S = 1\b/.test(await p.textContent('#zver')), 'proximity lost after the dotted capital I: ' + await p.textContent('#zver'));
+  }));
+
+await test('zscaler: 1000-match cap is shown, phrases and patterns are trimmed in the JSON, whitespace-only patterns are skipped', withInit(
+  seed('x'.repeat(1500), { expr: 'D1.S > 0', dicts: [zd({ mode: 'MATCH_ANY_CUSTOM_PHRASE_PATTERN_DICTIONARY', prox: 0, pats: [{ re: 'x', u: false }, { re: '   ', u: false }], phr: [{ t: '  hi  ', u: false }] })] }), async p => {
+    await p.goto(BASE + '#policy'); await p.waitForTimeout(1200);
+    expect(/at least 1,000 \(stopped\)/.test(await p.textContent('#zver')), 'cap missing in verdict: ' + await p.textContent('#zver'));
+    await stubClip(p); await p.click('#zdl [data-zcopy]'); await p.waitForTimeout(200);
+    const j = JSON.parse(await p.evaluate(() => window.__c));
+    expect(j.patterns.length === 1 && j.phrases.length === 1 && j.phrases[0].phrase === 'hi', 'JSON not trimmed: ' + JSON.stringify(j));
+  }));
+
+await test('purview: cap is shown, out-of-range S9 makes a pattern unsatisfiable, XML comment and control characters are sanitised', withInit(
+  seed('x'.repeat(1500), null, { name: 'a---b\u0001c', prox: 300, re: 'x', val: '', sup: [{ k: 'kw', v: 'zz', min: 1 }], pat: [{ c: 'High', req: 'S9', any: '', amin: 1, amax: '' }, { c: 'Low', req: '', any: '', amin: 1, amax: '' }], n: 1, lvl: 'Low' }), async p => {
+    await p.goto(BASE + '#policy'); await p.waitForTimeout(1200);
+    expect(/at least/.test(await p.textContent('#pvn')), 'cap missing: ' + await p.textContent('#pvn'));
+    expect(/Highest confidence Low/.test(await p.textContent('#pvv')), 'S9 pattern was satisfied: ' + (await p.textContent('#pvv')).slice(0, 120));
+    await stubClip(p); await p.click('#pvb [data-pcopy]'); await p.waitForTimeout(200);
+    const x = await p.evaluate(() => window.__c);
+    const c = /<Rules>\s*<!--([\s\S]*?)-->/.exec(x);
+    expect(c && !/--/.test(c[1]) && c[1].includes('a- - -b') && !/[\u0000-\u0008]/.test(x), 'comment or control characters: ' + JSON.stringify(c && c[1]));
+  }));
+
+await test('removing a dictionary renumbers expression references and warns about the removed one', async p => {
+  await p.goto(BASE + '#policy'); await p.waitForTimeout(600);
+  await p.click('#zadd'); await p.click('#zadd');
+  await p.fill('#zex', 'D1.S > 0 AND D3.S >= 0'); await p.click('#zdl [data-zrm="1"]'); await p.waitForTimeout(300);
+  expect(await p.inputValue('#zex') === 'D1.S > 0 AND D2.S >= 0' && (await p.textContent('#znote')) === '', 'renumber without reference: ' + await p.inputValue('#zex'));
+  await p.click('#zadd'); await p.fill('#zex', 'D1.S > 0 AND D2.S > 0 AND D3.S > 0'); await p.click('#zdl [data-zrm="1"]'); await p.waitForTimeout(300);
+  expect(await p.inputValue('#zex') === 'D1.S > 0 AND D2.S > 0 AND D2.S > 0' && /D2 was removed; the expression still referred to it/.test(await p.textContent('#znote')), 'removed reference not flagged: ' + await p.inputValue('#zex') + ' / ' + await p.textContent('#znote'));
+  await p.fill('#zex', 'D1.S > 0'); await p.waitForTimeout(100);
+  expect(await p.textContent('#znote') === '', 'note should clear on edit');
+});
+
+await test('removing a purview supporting element renumbers pattern references and says where it was dropped', async p => {
+  await p.goto(BASE + '#policy'); await p.waitForTimeout(600);
+  await p.click('#pvb [data-padds]'); await p.click('#pvb [data-padds]');
+  await p.fill('#pvb [data-pp="0"] [data-pk=preq]', 'S1, S3'); await p.fill('#pvb [data-pp="0"] [data-pk=pany]', 'S2');
+  await p.click('#pvb [data-prms="1"]'); await p.waitForTimeout(300);
+  expect(await p.inputValue('#pvb [data-pp="0"] [data-pk=preq]') === 'S1, S2' && await p.inputValue('#pvb [data-pp="0"] [data-pk=pany]') === '', 'references not renumbered: ' + await p.inputValue('#pvb [data-pp="0"] [data-pk=preq]'));
+  expect(/S2 was removed and dropped from pattern 1/.test(await p.textContent('#pvnote')), 'note missing: ' + await p.textContent('#pvnote'));
+});
+
+// ---- shared WAF rules never run on load ----
+const evil = { rule: 'http.request.uri.path matches "^(a+)+$"', url: 'https://x.example/' + 'a'.repeat(28) + '!', mode: 'cf' };
+await test('a shared WAF link does not evaluate on load; it waits for Run', async p => {
+  await p.goto('about:blank'); await p.goto(BASE + '#cloudflare/s=u' + b64u(JSON.stringify(evil))); await p.waitForTimeout(800);
+  expect(await p.textContent('#cfvh') === 'NOT RUN' && await p.isVisible('#cfrun') && /Shared rules run when you press Run/.test(await p.textContent('#cfvs')), 'rule ran or note missing: ' + await p.textContent('#cfvh'));
+  expect((await p.textContent('#cftr')).trim() === '', 'trace shown before Run');
+  await p.fill('#cfip', '192.0.2.1'); await p.waitForTimeout(400);
+  expect(await p.textContent('#cfvh') === 'NOT RUN', 'editing another field ran the shared rule');
+  await p.click('#cfrun'); await p.waitForTimeout(300);
+  expect(await p.textContent('#cfvh') !== 'NOT RUN' && !await p.isVisible('#cfrun'), 'Run did not evaluate');
+});
+
+await test('wildcard matcher: 30 stars on a 4000-character URL is fast and correct, with case rules', async p => {
+  await p.goto(BASE + '#cloudflare'); await p.waitForTimeout(500);
+  const run = async (rule, url) => { await p.fill('#cfurl', url); await p.fill('#cfrule', rule); await p.waitForFunction(() => document.querySelector('#cfvh').textContent !== 'Testing', null, { timeout: 3000 }); await p.waitForTimeout(350); return p.textContent('#cfvh'); };
+  const stars = '*a'.repeat(30) + '*b', u = 'https://x.example/' + 'a'.repeat(4000);
+  let t = Date.now();
+  expect(await run('http.request.uri.path wildcard "' + stars + '"', u) === 'NO MATCH', 'should not match without a b');
+  expect(await run('http.request.uri.path wildcard "' + stars + '"', u + 'b') === 'MATCH', 'should match with a trailing b');
+  expect(Date.now() - t < 2500, 'too slow: ' + (Date.now() - t));
+  expect(await run('http.request.uri.path wildcard "/*A*"', 'https://x.example/xay') === 'MATCH', 'wildcard is case-insensitive');
+  expect(await run('http.request.uri.path strict wildcard "/*A*"', 'https://x.example/xay') === 'NO MATCH', 'swildcard is case-sensitive');
+  expect(await run('http.request.uri.path wildcard "/a\\\\*b"', 'https://x.example/a*b') === 'MATCH' && await run('http.request.uri.path wildcard "/a\\\\*b"', 'https://x.example/axb') === 'NO MATCH', 'escaped star is literal');
+});
+
+await test('share link: clicking a tab does not overwrite saved state; typing does', async p => {
+  await p.goto(BASE + '#workbench'); await p.waitForTimeout(500);
+  await p.fill('#wpat', '\\d+'); await p.waitForTimeout(500);
+  const before = await stored(p, 'dlp-lab-wb-v1');
+  expect(before !== null, 'own state not saved');
+  await p.fill('#wpat', '\\bQQ\\b'); await p.waitForTimeout(400);
+  const lk = await shareLink(p, '[data-sh=workbench]');
+  // put the first state back as the saved one, then open the link in the same browser context
+  await p.fill('#wpat', '\\d+'); await p.waitForTimeout(500);
+  const saved = await stored(p, 'dlp-lab-wb-v1');
+  await p.goto('about:blank'); await p.goto(lk); await p.waitForTimeout(800);
+  expect(await p.inputValue('#wpat') === '\\bQQ\\b', 'link not applied');
+  await p.click('#wt-t'); await p.waitForTimeout(500);
+  expect(await stored(p, 'dlp-lab-wb-v1') === saved, 'clicking a tab overwrote saved state');
+  await p.fill('#wno', 'zz'); await p.waitForTimeout(500);
+  expect(await stored(p, 'dlp-lab-wb-v1') !== saved, 'typing did not save');
+});
+
+await test('share link refuses state it could not decode again, with a reason', async p => {
+  await p.goto(BASE + '#policy'); await p.waitForTimeout(600);
+  await p.fill('#zdl [data-zk=name]', 'n'.repeat(200)); await p.waitForTimeout(200);
+  await p.click('[data-sh=policy]');
+  await p.waitForFunction(() => /Too much data to share: /.test(document.querySelector('[data-sh=policy]').nextElementSibling.textContent), null, { timeout: 3000 });
 });
 
 await test('plain hash routes still work', async p => {
