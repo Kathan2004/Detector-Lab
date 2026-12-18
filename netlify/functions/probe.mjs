@@ -114,8 +114,8 @@ function send(v) {
 }
 
 export default async (req, context) => {
-  // Disabled unless explicitly switched on, so a push to main never exposes an open probe.
-  if (process.env.PROBE_ENABLED !== '1') return json({ error: 'probe disabled' }, 404);
+  // On by default; PROBE_ENABLED=0 in the Netlify site settings is the kill switch.
+  if (process.env.PROBE_ENABLED === '0') return json({ error: 'probe disabled' }, 404);
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405);
   // JSON-only and same-origin: a cross-site form post cannot set this content type or pass Sec-Fetch-Site.
   if (!/^application\/json\b/i.test(req.headers.get('content-type') || '')) return json({ error: 'content-type must be application/json' }, 415);

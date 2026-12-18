@@ -116,7 +116,7 @@ Full threat model: [docs/architecture.md](docs/architecture.md).
 
 ### Send a real request (site)
 
-In the Cloudflare rules tab, "Send a real request" posts the sample request to this site's own function (`/.netlify/functions/probe`), which sends it to your target and returns only status, verdict, cf-ray, cf-mitigated, server and time. The response body is never returned; only https on port 443 hostnames, rate limited. Test only sites you own or are allowed to test. The function is off unless `PROBE_ENABLED=1`; without it the page says so and the emulator keeps working. Locally: `npm run build && npm run probe:local`, then open http://localhost:8788/ (serves the page and the function on one origin). Nothing else in the page makes network calls.
+In the Cloudflare rules tab, "Send a real request" posts the sample request to this site's own function (`/.netlify/functions/probe`), which sends it to your target and returns only status, verdict, cf-ray, cf-mitigated, server and time. The response body is never returned; only https on port 443 hostnames, rate limited. Test only sites you own or are allowed to test. The function is on; setting `PROBE_ENABLED=0` in the Netlify site settings switches it off, and the page then says so while the emulator keeps working. Locally: `npm run build && npm run probe:local`, then open http://localhost:8788/ (serves the page and the function on one origin). Nothing else in the page makes network calls.
 
 ### CLI
 

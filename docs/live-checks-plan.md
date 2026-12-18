@@ -45,7 +45,7 @@ Facts checked on 17 Dec 2026:
 ## Cloudflare probe (built 17 Dec 2026, Part A backend only)
 - `netlify/functions/probe.mjs` (POST JSON `{url, method, headers, body}`) returns `{status, cfRay, cfMitigated, server, cloudflare, verdict, ms}`, never the body.
 - Guards: https and 443 only, no IP literals, SSRF blocklist after DNS, no redirects, 10 s timeout, 10 headers, 8 KB body, 10 probes per host per minute (per-instance memory).
-- Ownership check (DNS TXT `_detector-lab.<host>` with an HMAC token) is deferred. Until it exists the function must stay disabled in production: it answers 404 `probe disabled` unless `PROBE_ENABLED=1`. Do not set that variable in Netlify site settings.
+- Ownership check (DNS TXT `_detector-lab.<host>` with an HMAC token) is deferred. The function is live in production without it (owner's decision, 2026-12-18). Kill switch: set `PROBE_ENABLED=0` in Netlify site settings and redeploy; it then answers 404 `probe disabled`.
 - Run locally: `npm run probe:local` (starts `netlify/run-local.mjs` on http://localhost:8788/probe with PROBE_ENABLED=1; no netlify-cli needed), then `curl -X POST localhost:8788/probe -H 'content-type: application/json' -d '{"url":"https://your-site.example/"}'`.
 - `netlify.toml` has the functions directory and its own headers for `/.netlify/functions/*`. `scripts/build.mjs` only scans `src/index.html`, so it needed no change.
 - Tests: `npm run test:probe` (no network). Not done: the page UI, the CSP `connect-src` change and the build.mjs fetch exception.
