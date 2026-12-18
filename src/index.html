@@ -1959,7 +1959,7 @@ function startPolicy(data){
 function mountPF(ta,pre,onInput){
  const fit=()=>{ta.style.height='auto';ta.style.height=ta.scrollHeight+'px'};
  ta.addEventListener('keydown',e=>{if(e.key==='Enter')e.preventDefault()});
- ta.addEventListener('input',()=>{if(ta.value.includes('\n'))ta.value=ta.value.replace(/\r?\n/g,'');pre.innerHTML=hlPattern(ta.value);fit();onInput(ta.value)});
+ ta.addEventListener('input',e=>{if(ta.value.includes('\n'))ta.value=ta.value.replace(/\r?\n/g,'');pre.innerHTML=hlPattern(ta.value);fit();onInput(ta.value,e)});
  return{set(v){ta.value=v;pre.innerHTML=hlPattern(v);fit()},fit}}
 
 /* ================= workbench ================= */
@@ -2246,7 +2246,7 @@ function wQRf(){const q=$('#wqrf').value.trim().toLowerCase(),g=$('#wqrs').value
  $$('#wqr button').forEach(b=>{b.hidden=(g!=='all'&&b.dataset.g!==g)||(!!q&&!b.textContent.toLowerCase().includes(q));if(!b.hidden)n++});
  $$('#wqr h3').forEach(h=>h.hidden=g!=='all'||!$$('#wqr button[data-g="'+h.dataset.g+'"]').some(b=>!b.hidden));
  $('#wqrn').hidden=n>0;$('#wqrc').textContent=n+(n===1?' token':' tokens')}
-function wLoadLib(id){const l=LIB.find(x=>x.id===id);if(!l)return;Object.assign(WB,{lib:id,src:l.src,val:l.val,text:l.text,yes:l.yes.join('\n'),no:l.no.join('\n'),fl:''});wSync()}
+function wLoadLib(id){const l=LIB.find(x=>x.id===id);if(!l)return;Object.assign(WB,{lib:id,tl:id,src:l.src,val:l.val,text:l.text,yes:l.yes.join('\n'),no:l.no.join('\n'),fl:''});wSync()}
 function wSync(){wLibMark();$('#wval').value=WB.val;['i','m','s','u'].forEach(f=>$('#wf-'+f).checked=WB.fl.includes(f));
  wpf.set(WB.src);$('#wtext').value=WB.text;$('#wyes').value=WB.yes;$('#wno').value=WB.no;$('#wmode').value=WB.mode;$('#wrep').value=WB.rep;$('#wmask').checked=WB.mask;$('#wrv').checked=WB.rv;
  wSize();wSetTab(WB.tab);wPattern()}
@@ -2254,16 +2254,22 @@ function startWB(data){
  $('#wlib').innerHTML=LIB.map(l=>'<li><button data-lib="'+l.id+'">'+esc(l.n)+'</button></li>').join('')+'<li><button data-lib="" tabindex="-1">Your own pattern</button></li>';wQR();
  $('#wval').innerHTML=valOptions();
  try{wLoad(JSON.parse(localStorage.getItem(WKEY)||'null'))}catch(e){}if(data)wLoad(data);
- wpf=mountPF($('#wpat'),$('#wphl'),v=>{WB.src=v;WB.lib='';wLibMark();wPattern()});
+ wpf=mountPF($('#wpat'),$('#wphl'),(v,e)=>{
+  // a pasted JS literal like /bot|crawler/gi: keep the body, move the flags to the flag boxes
+  const d=e&&e.inputType==='insertFromPaste'&&/^\/(.+)\/([dgimsuvy]+)$/s.exec(v);
+  if(d){v=d[1];WB.fl=['i','m','s','u'].filter(f=>WB.fl.includes(f)||d[2].includes(f)).join('');['i','m','s','u'].forEach(f=>$('#wf-'+f).checked=WB.fl.includes(f));wpf.set(v)}
+  // an example's test cases stop applying once its pattern is cleared or replaced outright
+  const L=WB.tl&&LIB.find(x=>x.id===WB.tl);if(L&&(!v||!v.includes(L.src.slice(0,6)))){WB.yes=WB.no=WB.tl='';$('#wyes').value=$('#wno').value=''}
+  WB.src=v;WB.lib='';wLibMark();wPattern();wSave()});
  $('#wlib').addEventListener('click',e=>{const b=e.target.closest('[data-lib]');if(!b)return;if(b.dataset.lib){wLoadLib(b.dataset.lib);return}
-  Object.assign(WB,{lib:'',src:'',fl:'',val:'none',text:'',yes:'',no:''});wSync();$('#wpat').focus()});
+  Object.assign(WB,{lib:'',tl:'',src:'',fl:'',val:'none',text:'',yes:'',no:''});wSync();$('#wpat').focus()});
  $('#wqr').addEventListener('click',e=>{const b=e.target.closest('[data-ins]');if(!b)return;const ta=$('#wpat'),t=b.dataset.ins,a=ta.selectionStart??ta.value.length,z=ta.selectionEnd??a;ta.value=ta.value.slice(0,a)+t+ta.value.slice(z);ta.focus();const c=a+(t.indexOf('...')>=0?t.indexOf('...'):t.length);ta.setSelectionRange(c,t.indexOf('...')>=0?c+3:c);ta.dispatchEvent(new Event('input'))});
  $('#wcppat').addEventListener('click',e=>copy(e.currentTarget,WB.src,'Copy'));
  $('#wval').addEventListener('change',e=>{WB.val=e.target.value;wPattern()});
  ['i','m','s','u'].forEach(f=>$('#wf-'+f).addEventListener('change',()=>{WB.fl=['i','m','s','u'].filter(x=>$('#wf-'+x).checked).join('');wPattern()}));
  $('#wtext').addEventListener('input',e=>{WB.text=e.target.value;wSize();clearTimeout(wT1);wT1=setTimeout(wRun,110);wSave()});
- $('#wyes').addEventListener('input',e=>{WB.yes=e.target.value;clearTimeout(wT1);wT1=setTimeout(wRun,160);clearTimeout(wT2);wT2=setTimeout(wStress,900);wSave()});
- $('#wno').addEventListener('input',e=>{WB.no=e.target.value;clearTimeout(wT1);wT1=setTimeout(wRun,160);wSave()});
+ $('#wyes').addEventListener('input',e=>{WB.yes=e.target.value;WB.tl='';clearTimeout(wT1);wT1=setTimeout(wRun,160);clearTimeout(wT2);wT2=setTimeout(wStress,900);wSave()});
+ $('#wno').addEventListener('input',e=>{WB.no=e.target.value;WB.tl='';clearTimeout(wT1);wT1=setTimeout(wRun,160);wSave()});
  $('#wmode').addEventListener('change',e=>{WB.mode=e.target.value;wRun();wSave()});
  $$('[data-wt]').forEach(b=>b.addEventListener('click',()=>wSetTab(b.dataset.wt)));
  $('#wrep').addEventListener('input',e=>{WB.rep=e.target.value;wReplace();wSave()});
